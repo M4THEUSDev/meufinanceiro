@@ -23,6 +23,8 @@ export const TARGET_WORDS = new Set([
 const CONNECTORS = new Set(['no', 'na', 'em', 'com', 'de', 'do', 'da', 'pelo', 'pela', 'via', 'o', 'a']);
 const INCOME_WORDS = new Set(['recebi', 'receita', 'entrou', 'ganhei', 'entrada']);
 const EXPENSE_WORDS = new Set(['gastei', 'paguei', 'gasto', 'comprei', 'despesa']);
+/** unidade falada logo depois do valor ("55 reais") */
+const CURRENCY_WORDS = new Set(['reais', 'real', 'conto', 'contos', 'pila', 'pilas']);
 
 /** "55" · "55,9" · "55,90" · "1.200,50" · "1200.50" · "R$55" → número */
 export function parseQuickAmount(raw: string): number | null {
@@ -42,7 +44,10 @@ export function parseQuickEntry(text: string, base: Date = new Date()): QuickEnt
   let amount = null as number | null;
   const rest: string[] = [];
 
+  let afterAmount = false;
   for (const [i, tok] of tokens.entries()) {
+    const justAfterAmount = afterAmount;
+    afterAmount = false;
     let t = tok;
     if (i === 0 && t.startsWith('+')) { type = 'income'; t = t.slice(1); }
     else if (i === 0 && t.startsWith('-')) t = t.slice(1);
@@ -52,6 +57,7 @@ export function parseQuickEntry(text: string, base: Date = new Date()): QuickEnt
     if (amount == null && INCOME_WORDS.has(w)) { type = 'income'; continue; }
     if (amount == null && EXPENSE_WORDS.has(w)) continue;
     if (w === 'hoje' || w === 'r$') continue;
+    if (justAfterAmount && CURRENCY_WORDS.has(w)) continue;
     if (w === 'ontem') { date.setDate(date.getDate() - 1); continue; }
     if (w === 'anteontem') { date.setDate(date.getDate() - 2); continue; }
     const dm = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/.exec(w);
@@ -65,7 +71,7 @@ export function parseQuickEntry(text: string, base: Date = new Date()): QuickEnt
     }
     if (amount == null) {
       const v = parseQuickAmount(w.replace(/[.,]$/, ''));
-      if (v != null) { amount = v; continue; }
+      if (v != null) { amount = v; afterAmount = true; continue; }
     }
     rest.push(t);
   }

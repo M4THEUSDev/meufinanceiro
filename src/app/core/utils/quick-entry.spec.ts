@@ -39,6 +39,14 @@ describe('quick-entry', () => {
     expect(parseQuickEntry('shawarma', base)).toBeNull();
   });
 
+  it('valor falado pela Siri: "55 reais", "R$ 55,00" e frase completa', () => {
+    expect(parseQuickEntry('55 reais shawarma', base)).toEqual(jasmine.objectContaining({ amount: 55, description: 'Shawarma' }));
+    expect(parseQuickEntry('55 reais de shawarma no débito', base)).toEqual(jasmine.objectContaining({ amount: 55, description: 'Shawarma', hints: ['debito'] }));
+    expect(parseQuickEntry('R$ 55,00 shawarma', base)).toEqual(jasmine.objectContaining({ amount: 55, description: 'Shawarma' }));
+    expect(parseQuickEntry('55,00 shawarma crédito cartão nubank pf', base)).toEqual(jasmine.objectContaining({ description: 'Shawarma', hints: ['credito', 'cartao', 'nubank', 'pf'] }));
+    expect(parseQuickEntry('gastei 20 no real madrid store', base)!.description).toBe('Real madrid store');
+  });
+
   describe('destino', () => {
     const cards = [
       { id: 'k_pf', name: 'Nubank PF', bank: 'Nubank', accountId: 'a_nu' },
