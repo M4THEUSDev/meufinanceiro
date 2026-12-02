@@ -222,7 +222,7 @@ export function parseStatement(text: string, fileName = ''): ParsedStatement {
 
 const RULES: [RegExp, string][] = [
   [/uber|99 ?(pop|app|taxi)?\b|cabify|posto|shell|ipiranga|petrobras|combust|estaciona|sem parar|veloe|conectcar|metro|bilhete|onibus|passagem urbana/, 'c_transporte'],
-  [/ifood|rappi|restaurante|lanchonete|padaria|mercado|supermerc|carrefour|assai|atacad|pao de acucar|extra |hortifruti|acougue|burger|mc ?donald|bk |starbucks|cafe|pizza|sushi|zé delivery|ze delivery|daki|feira/, 'c_alimentacao'],
+  [/ifood|rappi|restaurante|lanchonete|padaria|mercado|supermerc|carrefour|assai|atacad|pao de acucar|extra |hortifruti|acougue|burger|mc ?donald|bk |starbucks|cafe|pizza|sushi|zé delivery|ze delivery|daki|feira|shawarma|esfiha|kebab|lanche|hamburg|acai|almoco|jantar|marmita|salgado|pastel|churrasc|espetinho|sorvete|doceria|cafeteria|delivery/, 'c_alimentacao'],
   [/netflix|spotify|amazon prime|prime video|disney|hbo|max\.com|globoplay|youtube|apple\.com|icloud|google (one|storage)|deezer|paramount|crunchyroll|chatgpt|openai/, 'c_assinaturas'],
   [/drogasil|droga raia|raia|drogaria|farmacia|pague menos|hospital|clinica|laborat|unimed|amil|sulamerica|hapvida|odonto|dentista|smart ?fit|academia|bluefit/, 'c_saude'],
   [/escola|faculdade|universidade|curso|udemy|alura|coursera|livraria|educa/, 'c_educacao'],
@@ -237,6 +237,7 @@ const INCOME_RULES: [RegExp, string][] = [
   [/salario|folha|pagamento de salario|proventos|remuneracao/, 'c_salario'],
   [/rendimento|juros sobre|dividendo|jcp|resgate cdb/, 'c_rendimentos'],
   [/estorno|reembolso|devolucao|cashback/, 'c_reembolso'],
+  [/freela|freelance|\bbico\b|servico prestado|comissao/, 'c_extra'],
 ];
 
 /** movimentações que normalmente são transferências entre contas próprias (não devem contar como gasto/ganho) */

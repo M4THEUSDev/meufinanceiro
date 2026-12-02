@@ -139,6 +139,10 @@ export interface Settings {
   lastActiveAt?: string;
   /** já fez login neste dispositivo (habilita Face ID) */
   hasLoggedBefore?: boolean;
+  /** chave do atalho "Gastei" (fila no Vercel) */
+  quickToken?: string;
+  /** onde lançar o que vem do atalho: "card:<id>" ou "account:<id>" */
+  quickTarget?: string;
 }
 
 export type DebtKind = 'emprestimo' | 'financiamento' | 'acordo' | 'consignado' | 'cheque_especial' | 'outro';

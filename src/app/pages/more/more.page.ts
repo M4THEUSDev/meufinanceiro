@@ -74,6 +74,7 @@ export class MorePage {
     { label: 'Ganhos e dívidas', icon: 'swap-vertical-outline', color: 'var(--mf-category-saude)', url: '/tabs/mais/financas' },
     { label: 'Investimentos', icon: 'trending-up-outline', color: 'var(--mf-category-rendimentos)', url: '/tabs/mais/investimentos' },
     { label: 'Próximos meses', icon: 'calendar-outline', color: 'var(--mf-category-reembolso)', url: '/tabs/mais/previsao' },
+    { label: 'Atalho do iPhone (Gastei)', icon: 'flash-outline', color: 'var(--mf-category-assinaturas)', url: '/tabs/mais/atalho' },
     { label: 'Contas fixas e salário', icon: 'repeat-outline', color: 'var(--mf-category-transporte)', url: '/tabs/mais/recorrentes' },
     { label: 'Minhas contas', icon: 'wallet-outline', color: 'var(--mf-category-educacao)', url: '/tabs/mais/contas' },
     { label: 'Categorias', icon: 'pricetag-outline', color: 'var(--mf-category-alimentacao)', url: '/tabs/mais/categorias' },
