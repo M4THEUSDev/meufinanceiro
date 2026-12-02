@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Recebedor do atalho "Gastei" (iPhone/Siri).
  *
@@ -12,28 +13,20 @@
  * ou após 60 dias.
  */
 
-import { createHash, randomUUID } from 'node:crypto';
+const { createHash, randomUUID } = require('node:crypto');
 
 const TTL_SECONDS = 60 * 24 * 60 * 60;
 const MAX_ITEMS = 300;
 const MAX_TEXT = 140;
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,80}$/;
 
-interface Item {
-  id: string;
-  text: string;
-  at: string;
-}
-
-type Cmd = (string | number)[];
-
-function redisEnv(): { url: string; token: string } | null {
+function redisEnv() {
   const url = process.env['KV_REST_API_URL'] ?? process.env['UPSTASH_REDIS_REST_URL'];
   const token = process.env['KV_REST_API_TOKEN'] ?? process.env['UPSTASH_REDIS_REST_TOKEN'];
   return url && token ? { url: url.replace(/\/$/, ''), token } : null;
 }
 
-async function redis(cmds: Cmd[]): Promise<unknown[]> {
+async function redis(cmds) {
   const env = redisEnv();
   if (!env) throw new Error('not_configured');
   const r = await fetch(`${env.url}/pipeline`, {
@@ -42,32 +35,32 @@ async function redis(cmds: Cmd[]): Promise<unknown[]> {
     body: JSON.stringify(cmds),
   });
   if (!r.ok) throw new Error(`redis ${r.status}`);
-  const out = (await r.json()) as { result?: unknown; error?: string }[];
+  const out = await r.json();
   const err = out.find((x) => x.error);
   if (err) throw new Error(err.error);
   return out.map((x) => x.result);
 }
 
-async function queueKey(token: string): Promise<string> {
+function queueKey(token) {
   return `mf:inbox:${createHash('sha256').update(token).digest('hex')}`;
 }
 
-function tokenFrom(req: Request, url: URL): string | null {
+function tokenFrom(req, url) {
   const auth = req.headers.get('authorization');
   const t = auth?.replace(/^Bearer\s+/i, '').trim() || url.searchParams.get('k') || '';
   return TOKEN_RE.test(t) ? t : null;
 }
 
-function text(body: string, status = 200): Response {
+function text(body, status = 200) {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-function json(body: unknown, status = 200): Response {
+function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
 /** valor da mensagem só para conferir e responder; quem interpreta tudo é o app */
-function findAmount(msg: string): { value: number; raw: string } | null {
+function findAmount(msg) {
   const m = /(?:^|\s|r\$)\+?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?|\d+\.\d{1,2})(?=$|\s|[.,!?](?:\s|$))/i.exec(msg);
   if (!m) return null;
   const s = m[1];
@@ -75,14 +68,14 @@ function findAmount(msg: string): { value: number; raw: string } | null {
   return v > 0 ? { value: v, raw: m[0] } : null;
 }
 
-const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 
-async function readMessage(req: Request): Promise<string> {
+async function readMessage(req) {
   const type = req.headers.get('content-type') ?? '';
-  let raw: unknown = '';
+  let raw = '';
   try {
     if (type.includes('application/json')) {
-      const b = (await req.json()) as Record<string, unknown> | string;
+      const b = await req.json();
       raw = typeof b === 'string' ? b : (b['texto'] ?? b['text'] ?? b['mensagem'] ?? Object.values(b)[0]);
     } else if (type.includes('form')) {
       const f = await req.formData();
@@ -96,7 +89,7 @@ async function readMessage(req: Request): Promise<string> {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
 }
 
-export async function POST(req: Request): Promise<Response> {
+async function POST(req) {
   const url = new URL(req.url);
   const token = tokenFrom(req, url);
   if (!token) return text('❌ Chave inválida. Copie de novo a URL em Finanças → Atalho do iPhone.', 401);
@@ -106,12 +99,12 @@ export async function POST(req: Request): Promise<Response> {
   if (url.searchParams.get('test') === '1') return text('✅ Tudo certo! O atalho está conectado ao app.');
   if (!msg) return text('✍️ Escreva o valor e o que foi. Ex.: 55 shawarma');
 
-  const key = await queueKey(token);
+  const key = queueKey(token);
   try {
     if (/^(desfazer|cancelar|apagar)$/i.test(msg)) {
-      const [all] = (await redis([['HGETALL', key]])) as string[][];
-      const items: Item[] = [];
-      for (let i = 1; i < (all?.length ?? 0); i += 2) items.push(JSON.parse(all[i]) as Item);
+      const [all] = await redis([['HGETALL', key]]);
+      const items = [];
+      for (let i = 1; i < (all?.length ?? 0); i += 2) items.push(JSON.parse(all[i]));
       const last = items.sort((a, b) => b.at.localeCompare(a.at))[0];
       if (!last) return text('Nada para desfazer. O que já entrou no app você apaga por lá.');
       await redis([['HDEL', key, last.id]]);
@@ -121,10 +114,10 @@ export async function POST(req: Request): Promise<Response> {
     const amount = findAmount(msg);
     if (!amount) return text(`🤔 Não achei o valor em "${msg}". Ex.: 55 shawarma`);
 
-    const [count] = (await redis([['HLEN', key]])) as number[];
+    const [count] = await redis([['HLEN', key]]);
     if (count >= MAX_ITEMS) return text('📥 Muitos gastos esperando. Abra o app Finanças para lançá-los e tente de novo.', 429);
 
-    const item: Item = { id: randomUUID(), text: msg, at: new Date().toISOString() };
+    const item = { id: randomUUID(), text: msg, at: new Date().toISOString() };
     await redis([['HSET', key, item.id, JSON.stringify(item)], ['EXPIRE', key, TTL_SECONDS]]);
     const income = msg.startsWith('+') || /^(recebi|entrou|ganhei)\b/i.test(msg);
     const rest = msg.replace(amount.raw, ' ').replace(/^\+/, '').replace(/\s+/g, ' ').trim();
@@ -135,18 +128,18 @@ export async function POST(req: Request): Promise<Response> {
   }
 }
 
-export async function GET(req: Request): Promise<Response> {
+async function GET(req) {
   const url = new URL(req.url);
   if (url.searchParams.get('ping') === '1') return json({ configured: !!redisEnv() });
   const token = tokenFrom(req, url);
   if (!token) return json({ error: 'invalid_token' }, 401);
   if (!redisEnv()) return json({ error: 'not_configured' }, 503);
   try {
-    const [all] = (await redis([['HGETALL', await queueKey(token)]])) as string[][];
-    const items: Item[] = [];
+    const [all] = await redis([['HGETALL', queueKey(token)]]);
+    const items = [];
     for (let i = 1; i < (all?.length ?? 0); i += 2) {
       try {
-        items.push(JSON.parse(all[i]) as Item);
+        items.push(JSON.parse(all[i]));
       } catch {
         /* item corrompido: ignora */
       }
@@ -159,24 +152,63 @@ export async function GET(req: Request): Promise<Response> {
   }
 }
 
-export async function DELETE(req: Request): Promise<Response> {
+async function DELETE(req) {
   const url = new URL(req.url);
   const token = tokenFrom(req, url);
   if (!token) return json({ error: 'invalid_token' }, 401);
   if (!redisEnv()) return json({ error: 'not_configured' }, 503);
-  let ids: string[] = [];
+  let ids = [];
   try {
-    const b = (await req.json()) as { ids?: unknown };
-    ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === 'string').slice(0, MAX_ITEMS) : [];
+    const b = await req.json();
+    ids = Array.isArray(b.ids) ? b.ids.filter((x) => typeof x === 'string').slice(0, MAX_ITEMS) : [];
   } catch {
     return json({ error: 'bad_request' }, 400);
   }
   if (!ids.length) return json({ removed: 0 });
   try {
-    const [removed] = await redis([['HDEL', await queueKey(token), ...ids]]);
+    const [removed] = await redis([['HDEL', queueKey(token), ...ids]]);
     return json({ removed });
   } catch (e) {
     console.error('inbox DELETE', e);
     return json({ error: 'storage_error' }, 502);
   }
 }
+
+const HANDLERS = { GET, POST, DELETE };
+
+/** recebe uma Request (Web) e devolve uma Response — usado pelo handler e pelos testes */
+async function handle(request) {
+  const fn = HANDLERS[/** @type {'GET'|'POST'|'DELETE'} */ (request.method)];
+  if (!fn) return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, POST, DELETE' } });
+  try {
+    return await fn(request);
+  } catch (e) {
+    console.error('inbox', e);
+    return text('⚠️ Erro inesperado no recebedor.', 500);
+  }
+}
+
+/**
+ * Função do Vercel na assinatura clássica do Node (req, res), compatível com qualquer versão.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ */
+module.exports = async function handler(req, res) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const proto = String(req.headers['x-forwarded-proto'] ?? 'https');
+  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost');
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(', ') : String(v));
+  const method = req.method ?? 'GET';
+  const request = new Request(`${proto}://${host}${req.url ?? '/'}`, {
+    method,
+    headers,
+    body: method === 'GET' || method === 'HEAD' || !chunks.length ? undefined : Buffer.concat(chunks),
+  });
+  const response = await handle(request);
+  res.statusCode = response.status;
+  response.headers.forEach((v, k) => res.setHeader(k, v));
+  res.end(Buffer.from(await response.arrayBuffer()));
+};
+module.exports.handle = handle;

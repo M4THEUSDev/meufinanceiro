@@ -36,10 +36,13 @@ import { openPicker } from '../../shared/components/picker.modal';
             <div class="mf-group elevated">
               <div class="mf-row">
                 <span class="lead" [style.--lead]="statusColor()"><ion-icon [name]="statusIcon()"></ion-icon></span>
-                <span class="label grow">{{ statusLabel() }}</span>
+                <span class="label grow status-label">{{ statusLabel() }}</span>
                 <button class="mf-reset t-subhead-sb link" type="button" (click)="check()">Verificar</button>
               </div>
             </div>
+            @if (status() === 'unavailable') {
+              <p class="t-caption1 c-secondary note">O recebedor do Vercel não respondeu. Se você acabou de publicar, espere um minuto e toque em Verificar.</p>
+            }
             @if (status() === 'not_configured') {
               <div class="mf-card steps t-footnote">
                 <p class="t-subhead-sb">Ative o armazenamento (uma vez só, grátis):</p>
@@ -129,7 +132,8 @@ import { openPicker } from '../../shared/components/picker.modal';
     .steps ol, .steps ul { margin: 6px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
     .steps p { margin: 4px 0 0; }
     .ex { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; background: var(--ion-card-background); }
-    .link { color: var(--ion-color-primary); }
+    .link { color: var(--ion-color-primary); flex: 0 0 auto; }
+    .status-label { min-width: 0; white-space: normal; }
   `,
 })
 export class ShortcutPage implements OnInit {
@@ -157,7 +161,7 @@ export class ShortcutPage implements OnInit {
     ok: 'Ativo e pronto',
     not_configured: 'Falta ativar o armazenamento',
     offline: 'Sem internet agora',
-    unavailable: 'Indisponível (só no app publicado)',
+    unavailable: 'Não respondeu',
   })[this.status()]);
   readonly statusIcon = computed(() => (this.status() === 'ok' ? 'checkmark-circle' : this.status() === 'checking' ? 'time-outline' : 'alert-circle-outline'));
   readonly statusColor = computed(() => (this.status() === 'ok' ? 'var(--ion-color-success)' : this.status() === 'checking' ? 'var(--mf-text-secondary)' : 'var(--ion-color-warning)'));
