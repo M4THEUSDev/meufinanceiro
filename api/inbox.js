@@ -80,6 +80,8 @@ async function readMessage(req) {
     } else if (type.includes('form')) {
       const f = await req.formData();
       raw = f.get('texto') ?? f.get('text') ?? [...f.values()][0];
+      // texto puro enviado como formulário ("desfazer") vira o nome do campo
+      if (!raw) raw = [...f.keys()][0] ?? '';
     } else {
       raw = await req.text();
     }
@@ -194,17 +196,29 @@ async function handle(request) {
  * @param {import('node:http').ServerResponse} res
  */
 module.exports = async function handler(req, res) {
+  const method = req.method ?? 'GET';
   const chunks = [];
   for await (const c of req) chunks.push(c);
+  /** @type {Buffer | undefined} */
+  let body = chunks.length ? Buffer.concat(chunks) : undefined;
+  // no Vercel o corpo pode já ter sido lido (ex.: envio "chunked") e estar em req.body
+  if (!body && method !== 'GET' && method !== 'HEAD') {
+    try {
+      const b = /** @type {any} */ (req).body;
+      if (b != null && b !== '') body = Buffer.isBuffer(b) ? b : Buffer.from(typeof b === 'string' ? b : JSON.stringify(b));
+    } catch {
+      /* sem corpo */
+    }
+  }
   const proto = String(req.headers['x-forwarded-proto'] ?? 'https');
   const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost');
   const headers = new Headers();
-  for (const [k, v] of Object.entries(req.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(', ') : String(v));
-  const method = req.method ?? 'GET';
+  const skip = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'expect', 'upgrade']);
+  for (const [k, v] of Object.entries(req.headers)) if (v != null && !skip.has(k)) headers.set(k, Array.isArray(v) ? v.join(', ') : String(v));
   const request = new Request(`${proto}://${host}${req.url ?? '/'}`, {
     method,
     headers,
-    body: method === 'GET' || method === 'HEAD' || !chunks.length ? undefined : Buffer.concat(chunks),
+    body: method === 'GET' || method === 'HEAD' || !body ? undefined : new Uint8Array(body),
   });
   const response = await handle(request);
   res.statusCode = response.status;
