@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Transaction } from '../models/models';
 import { HIDDEN_MASK, money } from '../utils/format';
@@ -45,6 +45,7 @@ export type InboxStatus = 'ok' | 'not_configured' | 'offline' | 'unavailable';
 export class InboxService {
   private readonly store = inject(StoreService);
   private readonly ui = inject(UiService);
+  private readonly injector = inject(Injector);
   private running = false;
   readonly lastSync = signal<string | null>(null);
   readonly lastError = signal<string | null>(null);
@@ -54,7 +55,11 @@ export class InboxService {
 
   init(): void {
     if (!this.supported) return;
-    void this.pull();
+    // busca ao abrir e de novo logo depois de entrar (sessão expirada) ou de gerar a chave
+    const canPull = computed(() => !!(this.store.settings().loggedIn && this.store.settings().quickToken));
+    effect(() => {
+      if (canPull()) untracked(() => void this.pull());
+    }, { injector: this.injector });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) void this.pull();
     });
