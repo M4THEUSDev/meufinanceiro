@@ -86,34 +86,36 @@ export class InboxService {
   }
 
   /** transforma as mensagens em lançamentos (pura, sem rede) */
-  toTransactions(items: InboxItem[]): { list: Omit<Transaction, 'id' | 'createdAt'>[]; skipped: InboxItem[] } {
+  /** entende "55 shawarma nubank" e monta o lançamento (categoria aprendida, cartão/conta, data) */
+  draft(text: string, at: Date = new Date()): Omit<Transaction, 'id' | 'createdAt'> | null {
+    const e = parseQuickEntry(text, at);
+    if (!e) return null;
     const s = this.store.settings();
     const cats = this.store.categories();
     const valid = new Set(cats.map((c) => c.id));
     const learned = new Map<string, string>();
     for (const t of [...this.store.transactions()].reverse()) learned.set(`${t.type === 'expense' ? 'e' : 'i'}:${learnKey(t.description)}`, t.categoryId);
-    const fallback = (type: 'expense' | 'income') =>
-      cats.find((c) => c.id === (type === 'expense' ? 'c_outros_d' : 'c_outros_r'))?.id ?? cats.find((c) => c.type === type)?.id ?? '';
+    const fallback = cats.find((c) => c.id === (e.type === 'expense' ? 'c_outros_d' : 'c_outros_r'))?.id ?? cats.find((c) => c.type === e.type)?.id ?? '';
+    const target = resolveQuickTarget(e.hints, this.store.cards(), this.store.accounts(), s.quickTarget);
+    return {
+      type: e.type,
+      description: e.description,
+      amount: e.amount,
+      categoryId: guessCategory(e.description, e.type === 'expense' ? -e.amount : e.amount, valid, learned) ?? fallback,
+      accountId: target.accountId,
+      cardId: e.type === 'expense' ? target.cardId : undefined,
+      date: e.date,
+      paid: true,
+    };
+  }
 
+  toTransactions(items: InboxItem[]): { list: Omit<Transaction, 'id' | 'createdAt'>[]; skipped: InboxItem[] } {
     const list: Omit<Transaction, 'id' | 'createdAt'>[] = [];
     const skipped: InboxItem[] = [];
     for (const it of items) {
-      const e = parseQuickEntry(it.text, new Date(it.at));
-      if (!e) { skipped.push(it); continue; }
-      const target = resolveQuickTarget(e.hints, this.store.cards(), this.store.accounts(), s.quickTarget);
-      const cardId = e.type === 'expense' ? target.cardId : undefined;
-      list.push({
-        type: e.type,
-        description: e.description,
-        amount: e.amount,
-        categoryId: guessCategory(e.description, e.type === 'expense' ? -e.amount : e.amount, valid, learned) ?? fallback(e.type),
-        accountId: target.accountId,
-        cardId,
-        date: e.date,
-        paid: true,
-        importId: `inbox:${it.id}`,
-        notes: 'Pelo atalho Gastei',
-      });
+      const d = this.draft(it.text, new Date(it.at));
+      if (!d) { skipped.push(it); continue; }
+      list.push({ ...d, importId: `inbox:${it.id}`, notes: 'Pelo atalho Gastei' });
     }
     return { list, skipped };
   }

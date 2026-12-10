@@ -61,6 +61,8 @@
   --mf-expense-subtle: #fef2f2;
   --mf-warning-subtle: #fffbeb;
   --mf-overlay-white-12: rgba(255, 255, 255, 0.12);
+  --mf-card-border: 0px solid transparent;
+  --mf-hero-border: 0px solid transparent;
 
   // ---- Categories ----
   --mf-category-moradia: #6366f1;
@@ -110,34 +112,47 @@
 }
 
 @mixin mf-dark {
+  // Grafite: fundo quase preto, cartões cinza com borda fina, verde como destaque
+  --ion-color-primary: #34d399;
+  --ion-color-primary-rgb: 52, 211, 153;
+  --ion-color-primary-contrast: #06281d;
+  --ion-color-primary-contrast-rgb: 6, 40, 29;
   --ion-color-primary-shade: #34d399;
-  --ion-color-primary-tint: #022c22;
-  --ion-color-success: #4ade80;
-  --ion-color-success-rgb: 74, 222, 128;
-  --ion-color-danger: #f87171;
-  --ion-color-danger-rgb: 248, 113, 113;
+  --ion-color-primary-tint: #13302a;
+  --ion-color-success: #6ee7b7;
+  --ion-color-success-rgb: 110, 231, 183;
+  --ion-color-danger: #fca5a5;
+  --ion-color-danger-rgb: 252, 165, 165;
   --ion-color-warning: #fbbf24;
   --ion-color-warning-rgb: 251, 191, 36;
+  --ion-color-medium: #8d939b;
 
-  --ion-background-color: #020617;
-  --ion-background-color-rgb: 2, 6, 23;
-  --ion-text-color: #f8fafc;
-  --ion-text-color-rgb: 248, 250, 252;
-  --ion-border-color: #1e293b;
-  --ion-card-background: #0f172a;
-  --ion-item-background: #1e293b;
-  --ion-color-step-50: #1e293b;
-  --ion-tab-bar-background: rgba(15, 23, 42, 0.9);
-  --ion-toolbar-background: #020617;
+  --ion-background-color: #0b0c0e;
+  --ion-background-color-rgb: 11, 12, 14;
+  --ion-text-color: #f2f3f5;
+  --ion-text-color-rgb: 242, 243, 245;
+  --ion-border-color: #23262b;
+  --ion-card-background: #15171a;
+  --ion-item-background: #15171a;
+  --ion-color-step-50: #1d2024;
+  --ion-tab-bar-background: rgba(28, 30, 34, 0.92);
+  --ion-toolbar-background: #0b0c0e;
+  --ion-backdrop-opacity: 0.6;
 
-  --mf-text-secondary: #94a3b8;
-  --mf-text-tertiary: #64748b;
-  --mf-border-strong: #334155;
-  --mf-brand-deep: #022c22;
-  --mf-income-subtle: #052e16;
-  --mf-expense-subtle: #450a0a;
-  --mf-warning-subtle: #451a03;
-  --mf-gradient-brand: linear-gradient(147.5deg, #059669 7.14%, #047857 46.43%, #022c22 78.57%);
+  --mf-text-secondary: #9aa0a8;
+  --mf-text-tertiary: #6b7179;
+  --mf-border-strong: #2c3037;
+  --mf-brand-deep: #06281d;
+  --mf-income-subtle: #10291f;
+  --mf-expense-subtle: #2e1416;
+  --mf-warning-subtle: #2e2210;
+  --mf-card-border: 1px solid #23262b;
+  --mf-elevation-sm: none;
+  --mf-elevation-md: none;
+  --mf-elevation-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --mf-elevation-brand: 0 8px 22px rgba(52, 211, 153, 0.28);
+  --mf-gradient-brand: linear-gradient(160deg, #173d31 0%, #111a17 75%);
+  --mf-hero-border: 1px solid #22423a;
 }
 
 // Tema escuro: classe aplicada pelo ThemeService (Sistema / Claro / Escuro)

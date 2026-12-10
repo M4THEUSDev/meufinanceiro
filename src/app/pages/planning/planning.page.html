@@ -1,14 +1,22 @@
 <ion-header class="ion-no-border" [translucent]="true">
   <ion-toolbar>
-    <ion-title>Planejamento</ion-title>
+    <ion-title>Planejar</ion-title>
     <ion-buttons slot="end"><button class="mf-reset mf-action" type="button" aria-label="Definir orçamento" (click)="add()"><ion-icon name="add"></ion-icon></button></ion-buttons>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true" class="mf-page">
-  <ion-header collapse="condense" class="ion-no-border"><ion-toolbar><ion-title size="large">Planejamento</ion-title></ion-toolbar></ion-header>
+  <ion-header collapse="condense" class="ion-no-border"><ion-toolbar><ion-title size="large">Planejar</ion-title></ion-toolbar></ion-header>
 
   <div class="body">
+    <div class="pad">
+      <div class="seg">
+        <button class="mf-reset on" type="button" aria-current="page">Orçamento</button>
+        <button class="mf-reset" type="button" (click)="go('/tabs/mais/previsao')">12 meses</button>
+        <button class="mf-reset" type="button" (click)="go('/tabs/mais/metas')">Metas</button>
+        <button class="mf-reset" type="button" (click)="go('/tabs/mais/relatorios')">Relatórios</button>
+      </div>
+    </div>
     <div class="chips">
       <button type="button" class="chip on" (click)="pickMonth()">{{ monthLabel() }}<ion-icon name="chevron-down"></ion-icon></button>
       <button type="button" class="chip" (click)="copyPrevious()">Copiar de {{ prevName() }}</button>

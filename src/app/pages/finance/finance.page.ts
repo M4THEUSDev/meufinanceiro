@@ -112,7 +112,7 @@ export class FinancePage {
 
   async openBill(b: Bill): Promise<void> {
     if (b.kind === 'card') {
-      void this.router.navigateByUrl('/tabs/mais/cartoes');
+      void this.router.navigateByUrl('/tabs/cartoes');
       return;
     }
     if (b.kind === 'debt') {
@@ -193,7 +193,7 @@ export class FinancePage {
   }
 
   openCard(): void {
-    void this.router.navigateByUrl('/tabs/mais/cartoes');
+    void this.router.navigateByUrl('/tabs/cartoes');
   }
 
   openTx(id: string): void {

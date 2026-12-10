@@ -13,6 +13,9 @@
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
 
+/* Números: Inter com algarismos tabulares e tracking apertado */
+.num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
 html,
 body {
   font-family: var(--ion-font-family);
@@ -70,6 +73,7 @@ body {
 }
 .mf-card {
   background: var(--ion-card-background);
+  border: var(--mf-card-border);
   border-radius: var(--mf-radius-xl);
   box-shadow: var(--mf-elevation-sm);
   padding: 16px;
@@ -77,6 +81,7 @@ body {
 }
 .mf-list {
   background: var(--ion-card-background);
+  border: var(--mf-card-border);
   border-radius: var(--mf-radius-xl);
   box-shadow: var(--mf-elevation-sm);
   overflow: hidden;
@@ -204,6 +209,7 @@ ion-searchbar.mf-search {
 /* Inputs agrupados (ion-list inset) */
 .mf-form-group {
   background: var(--ion-card-background);
+  border: var(--mf-card-border);
   border-radius: var(--mf-radius-lg);
   overflow: hidden;
   box-shadow: var(--mf-elevation-sm);
@@ -230,6 +236,7 @@ ion-searchbar.mf-search {
 /* ---------- ListItem (Figma 5:199) — <ion-item lines="inset" detail> em <ion-list inset> ---------- */
 .mf-group {
   background: var(--ion-card-background);
+  border: var(--mf-card-border);
   border-radius: var(--mf-radius-xl);
   overflow: hidden;
   display: flex;

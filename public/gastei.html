@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gastei">
+<link rel="icon" href="favicon.svg">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" as="image" href="coin.svg">
+<title>Gastei · MeuFinanceiro</title>
+<!--
+  Tela do botão de ação do iPhone: o atalho abre esta página com a chave no fim do endereço (#k=...).
+  O lançamento vai para a fila em /api/inbox e entra no app quando ele for aberto (mesmo caminho do atalho por texto).
+  A chave fica só neste aparelho (o trecho depois do # não é enviado ao servidor no carregamento).
+-->
+<style>
+:root{--bg:#0b0c0e;--card:#15171a;--line:#23262b;--line2:#2c3037;--ink:#f2f3f5;--mute:#9aa0a8;--dim:#6b7179;--green:#34d399;--onGreen:#06281d;--red:#f87171;--redInk:#fca5a5}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:radial-gradient(120% 55% at 50% 0%,#10241d 0%,var(--bg) 62%) var(--bg) no-repeat;color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button{font-family:inherit;border:0;cursor:pointer;color:inherit}
+main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:10px;min-height:100svh}
+.bar{display:flex;justify-content:space-between;align-items:center;height:36px}
+.brand{font-size:13px;font-weight:600;color:var(--mute)}
+.pill{height:32px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.08);font-size:13px;font-weight:600}
+.hero{position:relative;height:150px;display:grid;place-items:center;perspective:700px;transition:height .35s}
+.hero.big{height:230px}
+.hero canvas{position:absolute;inset:-20px -16px;width:calc(100% + 32px);height:calc(100% + 40px);pointer-events:none}
+.glow{position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(52,211,153,.42) 0%,rgba(52,211,153,.14) 38%,rgba(52,211,153,0) 68%);animation:pulse 3.2s ease-in-out infinite}
+.float{animation:float 3.4s ease-in-out .9s infinite;transform-style:preserve-3d}
+.coin{position:relative;width:118px;height:118px;border-radius:50%;transform-style:preserve-3d;animation:coin-in .95s cubic-bezier(.2,.8,.25,1.05) both;filter:drop-shadow(0 14px 22px rgba(0,0,0,.55)) drop-shadow(0 0 18px rgba(52,211,153,.35));transition:width .35s,height .35s}
+.hero.big .coin{width:150px;height:150px}
+.coin.win{animation:coin-win .9s cubic-bezier(.2,.7,.2,1) both}
+.coin img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.shine{position:absolute;inset:0;border-radius:50%;pointer-events:none;mix-blend-mode:soft-light;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.95) 48%,transparent 60%) no-repeat;background-size:250% 100%;animation:shine 3.6s ease-in-out 1s infinite}
+@keyframes coin-in{0%{transform:translateY(-70px) scale(.35) rotateY(0);opacity:0}55%{opacity:1}75%{transform:translateY(8px) scale(1.06) rotateY(680deg)}100%{transform:none;opacity:1}}
+@keyframes coin-win{0%{transform:scale(1) rotateY(0)}40%{transform:scale(1.14) rotateY(540deg)}100%{transform:scale(1) rotateY(1080deg)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes pulse{0%,100%{opacity:.85;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes shine{0%,55%{background-position:130% 0}85%,100%{background-position:-40% 0}}
+.seg{align-self:center;display:flex;padding:3px;border-radius:20px;background:rgba(255,255,255,.07)}
+.seg button{height:32px;min-width:96px;padding:0 16px;border-radius:16px;font-size:14px;font-weight:600;color:var(--mute);background:none;transition:background .15s,color .15s}
+.seg button.out{background:var(--red);color:#2a0a0a}
+.seg button.in{background:var(--green);color:var(--onGreen)}
+.value{display:flex;flex-direction:column;align-items:center;gap:2px}
+.q{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--redInk)}
+.q.in{color:var(--green)}
+.amount{font-size:44px;line-height:50px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.amount.zero{color:var(--dim)}
+.desc{display:flex;align-items:center;height:48px;padding:0 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.desc input{flex:1;border:0;outline:0;background:transparent;color:var(--ink);font-family:inherit;font-size:16px;font-weight:500}
+.desc input::placeholder{color:var(--dim);font-weight:400}
+.sugg{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.sugg::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;height:34px;padding:0 13px;border-radius:17px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--card);border:1px solid var(--line2)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:2px}
+.key{height:50px;border-radius:14px;background:rgba(255,255,255,.07);font-size:22px;font-weight:600;display:grid;place-items:center;transition:background .08s,transform .08s;touch-action:manipulation}
+.key:active{background:rgba(255,255,255,.16);transform:scale(.96)}
+.go{height:54px;border-radius:16px;background:var(--green);color:var(--onGreen);font-size:17px;font-weight:700;box-shadow:0 8px 22px rgba(52,211,153,.28);transition:opacity .15s,transform .1s}
+.go:active{transform:scale(.98)}
+.go:disabled{opacity:.3;box-shadow:none}
+.err{margin:0;text-align:center;font-size:14px;color:var(--redInk)}
+.ok{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin-top:6px;animation:rise .45s .35s ease-out both}
+.check{width:58px;height:58px;border-radius:29px;display:grid;place-items:center;background:var(--green);box-shadow:0 0 0 8px rgba(52,211,153,.15)}
+.ok h2{margin:8px 0 0;font-size:28px;font-weight:800;letter-spacing:-.02em}
+.ok p{margin:0;font-size:16px;color:var(--mute)}
+.ok p.sub{font-size:13px;color:var(--dim)}
+.acts{display:flex;gap:10px;margin-top:18px;width:100%}
+.ghost{flex:1;height:48px;border-radius:14px;font-size:15px;font-weight:600;background:rgba(255,255,255,.08)}
+.ghost.strong{background:var(--green);color:var(--onGreen)}
+.card{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--line)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.coin,.coin.win,.float,.glow,.shine,.ok{animation:none}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="bar"><span class="brand">MeuFinanceiro</span><span></span></div>
+
+  <div id="hero" class="hero">
+    <canvas id="cv" aria-hidden="true"></canvas>
+    <div class="glow" aria-hidden="true"></div>
+    <div class="float"><div id="coin" class="coin"><img src="coin.svg" alt="" draggable="false"><span class="shine" aria-hidden="true"></span></div></div>
+  </div>
+
+  <section id="nokey" class="card" hidden>
+    <strong>Falta a chave do atalho</strong>
+    <p style="margin:6px 0 0;color:var(--mute);font-size:14px">Abra o app MeuFinanceiro em <b>Mais → Atalho do iPhone</b> e copie o endereço da tela do botão de ação.</p>
+  </section>
+
+  <section id="entry" style="display:flex;flex-direction:column;gap:10px">
+    <div class="seg" role="tablist" aria-label="Tipo">
+      <button id="tOut" class="out" type="button" role="tab" aria-selected="true">Saída</button>
+      <button id="tIn" type="button" role="tab" aria-selected="false">Entrada</button>
+    </div>
+    <div class="value">
+      <span id="q" class="q">Quanto foi?</span>
+      <span id="amt" class="amount zero" aria-live="polite">R$ 0,00</span>
+    </div>
+    <label class="desc" for="d"><input id="d" type="text" autocomplete="off" enterkeyhint="done" placeholder="O que foi? ex.: café" aria-label="Descrição"></label>
+    <div id="sugg" class="sugg" hidden></div>
+    <div class="pad" role="group" aria-label="Teclado numérico">
+      <button class="key" type="button" data-k="1">1</button><button class="key" type="button" data-k="2">2</button><button class="key" type="button" data-k="3">3</button>
+      <button class="key" type="button" data-k="4">4</button><button class="key" type="button" data-k="5">5</button><button class="key" type="button" data-k="6">6</button>
+      <button class="key" type="button" data-k="7">7</button><button class="key" type="button" data-k="8">8</button><button class="key" type="button" data-k="9">9</button>
+      <button class="key" type="button" data-k="00">00</button><button class="key" type="button" data-k="0">0</button>
+      <button class="key" type="button" data-k="del" aria-label="Apagar"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 001-1V6a1 1 0 00-1-1z"/><path d="M17 9l-5 6M12 9l5 6"/></svg></button>
+    </div>
+    <p id="err" class="err" hidden></p>
+    <button id="go" class="go" type="button" disabled>Lançar</button>
+  </section>
+
+  <section id="done" class="ok" hidden>
+    <span class="check" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06281d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+    <h2>Registrado</h2>
+    <p id="dm"></p>
+    <p class="sub">Entra no app quando você abrir o MeuFinanceiro.</p>
+    <div class="acts"><button id="undo" class="ghost" type="button">Desfazer</button><button id="again" class="ghost strong" type="button">Lançar outro</button></div>
+  </section>
+</main>
+<script>
+{
+  const KEY_STORE = 'mf:gastei:key';
+  const RECENT_STORE = 'mf:gastei:recent2';
+  const $ = (id) => document.getElementById(id);
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* modo privado */ } },
+  };
+
+  // chave: #k=... no endereço (vinda do atalho); guarda para as próximas vezes
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (fromHash && /^[A-Za-z0-9_-]{24,80}$/.test(fromHash)) ls.set(KEY_STORE, fromHash);
+  const key = ls.get(KEY_STORE);
+  if (!key) { $('nokey').hidden = false; $('entry').hidden = true; }
+
+  const state = { type: 'expense', cents: 0 };
+  const brl = (v) => 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const input = $('d');
+
+  function recent() {
+    try { return JSON.parse(ls.get(RECENT_STORE) || '[]'); } catch { return []; }
+  }
+  function render() {
+    const inc = state.type === 'income';
+    $('tOut').className = inc ? '' : 'out';
+    $('tIn').className = inc ? 'in' : '';
+    $('tOut').setAttribute('aria-selected', String(!inc));
+    $('tIn').setAttribute('aria-selected', String(inc));
+    $('q').textContent = inc ? 'Quanto entrou?' : 'Quanto foi?';
+    $('q').className = inc ? 'q in' : 'q';
+    input.placeholder = inc ? 'De onde veio? ex.: freela' : 'O que foi? ex.: café';
+    $('amt').textContent = brl(state.cents / 100);
+    $('amt').classList.toggle('zero', !state.cents);
+    $('go').disabled = !state.cents;
+    $('go').textContent = inc ? 'Lançar entrada' : 'Lançar';
+    // sugestões: descrições já usadas aqui, do tipo escolhido
+    const q = input.value.trim().toLowerCase();
+    const list = recent().filter((r) => r.type === state.type && (!q || (r.desc.toLowerCase().includes(q) && r.desc.toLowerCase() !== q))).slice(0, 8);
+    const box = $('sugg');
+    box.textContent = '';
+    box.hidden = !list.length;
+    for (const r of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = r.desc;
+      b.addEventListener('click', () => {
+        input.value = r.desc;
+        if (!state.cents) state.cents = Math.round(r.amount * 100);
+        render();
+      });
+      box.appendChild(b);
+    }
+  }
+  function remember(desc, amount) {
+    if (!desc) return;
+    const list = [{ type: state.type, desc, amount }, ...recent().filter((r) => !(r.type === state.type && r.desc.toLowerCase() === desc.toLowerCase()))].slice(0, 16);
+    ls.set(RECENT_STORE, JSON.stringify(list));
+  }
+
+  function press(k) {
+    const c = state.cents;
+    if (k === 'del') state.cents = Math.floor(c / 10);
+    else {
+      const next = k === '00' ? c * 100 : c * 10 + Number(k);
+      if (next <= 9999999999) state.cents = next;
+    }
+    $('err').hidden = true;
+    render();
+  }
+
+  // ---------- moeda: partículas ----------
+  const cv = $('cv');
+  const ctx = cv.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dots = [];
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  const ambient = (anywhere) => ({ x: Math.random() * W, y: anywhere ? Math.random() * H : H + 6, vx: (Math.random() - .5) * .15, vy: -(.12 + Math.random() * .3), r: .6 + Math.random() * 1.5, a: .25 + Math.random() * .55, life: Infinity, burst: false });
+  function burst() {
+    for (let i = 0; i < 46; i++) {
+      const ang = Math.random() * Math.PI * 2, sp = 1.6 + Math.random() * 3.4;
+      dots.push({ x: W / 2, y: H / 2, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 1, r: 1 + Math.random() * 2.2, a: 1, life: 60 + Math.random() * 40, burst: true });
+    }
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const t = performance.now() / 700;
+    for (const d of dots) {
+      ctx.globalAlpha = d.a * (d.burst ? 1 : .65 + .35 * Math.sin(t + d.x));
+      ctx.fillStyle = d.burst ? (d.r > 2 ? '#fde68a' : '#6ee7b7') : '#d1fae5';
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function loop() {
+    for (const d of dots) {
+      d.x += d.vx; d.y += d.vy;
+      if (d.burst) { d.vy += .05; d.vx *= .985; d.life--; d.a = Math.max(0, d.life / 80); }
+    }
+    dots = dots.filter((d) => (d.burst ? d.life > 0 : d.y > -6));
+    while (dots.filter((d) => !d.burst).length < 34) dots.push(ambient(false));
+    draw();
+    requestAnimationFrame(loop);
+  }
+  new ResizeObserver(resize).observe(cv);
+  resize();
+  for (let i = 0; i < 34; i++) dots.push(ambient(true));
+  if (still) draw(); else requestAnimationFrame(loop);
+
+  function celebrate(on) {
+    $('hero').classList.toggle('big', on);
+    const coin = $('coin');
+    coin.classList.remove('win');
+    if (on) {
+      void coin.offsetWidth; // reinicia a animação
+      coin.classList.add('win');
+      setTimeout(burst, 120);
+    }
+  }
+
+  // ---------- enviar ----------
+  let lastText = '';
+  async function post(texto) {
+    const r = await fetch('/api/inbox', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto }),
+      cache: 'no-store',
+    });
+    return { ok: r.ok, msg: (await r.text()).trim() };
+  }
+  async function send() {
+    if (!state.cents || !key) return;
+    const amount = state.cents / 100;
+    const desc = input.value.trim().replace(/\s+/g, ' ');
+    const texto = `${state.type === 'income' ? '+' : ''}${amount.toFixed(2).replace('.', ',')} ${desc}`.trim();
+    const btn = $('go');
+    btn.disabled = true;
+    btn.textContent = 'Lançando…';
+    let res;
+    try { res = await post(texto); } catch { res = { ok: false, msg: 'Sem internet agora. Tente de novo em instantes.' }; }
+    if (!res.ok) {
+      render();
+      $('err').textContent = res.msg.replace(/^\W+\s*/, '') || 'Não consegui salvar agora. Tente de novo.';
+      $('err').hidden = false;
+      return;
+    }
+    lastText = texto;
+    remember(desc, amount);
+    const label = desc ? desc.charAt(0).toUpperCase() + desc.slice(1) : (state.type === 'income' ? 'Entrada' : 'Gasto');
+    $('dm').textContent = `${state.type === 'income' ? '+' : '−'} ${brl(amount)} · ${label}`;
+    $('entry').hidden = true;
+    $('done').hidden = false;
+    celebrate(true);
+    if (navigator.vibrate) navigator.vibrate(18);
+  }
+
+  function reset() {
+    state.cents = 0;
+    input.value = '';
+    $('done').hidden = true;
+    $('entry').hidden = false;
+    celebrate(false);
+    render();
+  }
+
+  document.querySelectorAll('.key').forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
+  $('tOut').addEventListener('click', () => { state.type = 'expense'; render(); });
+  $('tIn').addEventListener('click', () => { state.type = 'income'; render(); });
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  $('go').addEventListener('click', send);
+  $('again').addEventListener('click', reset);
+  $('undo').addEventListener('click', async () => {
+    const btn = $('undo');
+    btn.disabled = true;
+    try { await post('desfazer'); } catch { /* sem rede: segue */ }
+    btn.disabled = false;
+    // volta com os mesmos valores para corrigir
+    const keep = { cents: state.cents, desc: input.value };
+    reset();
+    state.cents = keep.cents;
+    input.value = keep.desc;
+    render();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target === input || !$('done').hidden) return;
+    if (/^\d$/.test(e.key)) press(e.key);
+    else if (e.key === 'Backspace') press('del');
+    else if (e.key === 'Enter') send();
+  });
+
+  render();
+}
+</script>
+</body>
+</html>

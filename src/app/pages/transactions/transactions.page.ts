@@ -88,6 +88,64 @@ export class TransactionsPage {
   });
   readonly emptyMonth = computed(() => MONTHS[parseMonthKey(this.filters().month).getMonth()]);
 
+  // ---------- Calendário de gastos ----------
+  readonly view = signal<'lista' | 'calendario'>('lista');
+  readonly weekdays = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+  /** mês mostrado no calendário (o do filtro, ou o atual quando o filtro é um intervalo) */
+  readonly calMonth = computed(() => (this.filters().period === 'month' ? this.filters().month : monthKey(new Date())));
+  readonly calLabel = computed(() => monthLabel(this.calMonth()));
+  readonly calTotals = computed(() => {
+    const s = this.store.summary(this.calMonth());
+    return { income: s.income, expense: s.expense, net: round2(s.income - s.expense) };
+  });
+  readonly selectedDay = signal<number | null>(new Date().getDate());
+  readonly calendar = computed(() => {
+    const d = parseMonthKey(this.calMonth());
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    const last = new Date(y, m + 1, 0).getDate();
+    const today = startOfDay(new Date()).getTime();
+    const spent = new Array<number>(last + 1).fill(0);
+    for (const t of this.store.txOfMonth(this.calMonth())) if (t.type === 'expense') spent[new Date(t.date).getDate()] += t.amount;
+    const max = Math.max(...spent, 1);
+    const cells: { day: number; level: number; future: boolean; today: boolean; amount: number }[] = [];
+    for (let i = 0; i < new Date(y, m, 1).getDay(); i++) cells.push({ day: 0, level: 0, future: false, today: false, amount: 0 });
+    for (let day = 1; day <= last; day++) {
+      const t = new Date(y, m, day).getTime();
+      const v = spent[day];
+      // 4 tons: nada, pouco, médio, muito (relativo ao dia mais caro do mês)
+      const level = v <= 0 ? 0 : v / max < 0.2 ? 1 : v / max < 0.5 ? 2 : 3;
+      cells.push({ day, level, future: t > today, today: t === today, amount: round2(v) });
+    }
+    while (cells.length % 7) cells.push({ day: 0, level: 0, future: false, today: false, amount: 0 });
+    return cells;
+  });
+  readonly dayItems = computed(() => {
+    const day = this.selectedDay();
+    if (!day) return null;
+    const d = parseMonthKey(this.calMonth());
+    const date = new Date(d.getFullYear(), d.getMonth(), day);
+    if (date.getMonth() !== d.getMonth()) return null;
+    const items = this.store.txOfMonth(this.calMonth()).filter((t) => new Date(t.date).getDate() === day).sort((a, b) => b.date.localeCompare(a.date));
+    const net = round2(items.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0));
+    return { label: dayHeader(date), net, items };
+  });
+
+  setView(v: 'lista' | 'calendario'): void {
+    this.view.set(v);
+  }
+
+  shiftMonth(delta: number): void {
+    const d = parseMonthKey(this.calMonth());
+    const key = monthKey(new Date(d.getFullYear(), d.getMonth() + delta, 1));
+    this.filters.update((f) => ({ ...f, period: 'month', month: key }));
+    this.selectedDay.set(key === monthKey(new Date()) ? new Date().getDate() : null);
+  }
+
+  pickDay(day: number): void {
+    if (day) this.selectedDay.set(day);
+  }
+
   refresh(ev: Event): void {
     // dados locais: recarrega do armazenamento e encerra o indicador
     void this.store.load().then(() => (ev.target as HTMLIonRefresherElement).complete());

@@ -1,7 +1,7 @@
 import { Account, AppData, Budget, Category, CreditCard, Debt, Goal, Transaction } from '../models/models';
 import { addMonths, monthKey, round2 } from '../utils/format';
 
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 export const DEFAULT_CATEGORIES: Category[] = [
   // Despesas (padrão)
@@ -295,7 +295,7 @@ export function buildSeed(now = new Date()): AppData {
       userName: 'Matheus Assis',
       email: 'matheus@exemplo.com',
       hideValues: false,
-      theme: 'system',
+      theme: 'dark',
       onboarded: false,
       loggedIn: false,
       faceId: false,

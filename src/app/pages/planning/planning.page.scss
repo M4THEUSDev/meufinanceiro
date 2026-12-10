@@ -20,3 +20,8 @@ p { margin: 0; }
   > ion-icon { font-size: 22px; color: var(--ion-color-warning); flex: 0 0 auto; }
   > div { display: flex; flex-direction: column; gap: 2px; }
 }
+
+.seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px; border-radius: 12px; background: var(--ion-card-background); border: 1px solid var(--ion-border-color);
+  button { height: 34px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--mf-text-secondary); text-align: center; white-space: nowrap; }
+  button.on { background: var(--ion-color-step-50); color: var(--ion-text-color); font-weight: 600; }
+}

@@ -1,34 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent, IonHeader, IonIcon, IonRefresher, IonRefresherContent, IonToolbar, ModalController } from '@ionic/angular/standalone';
-import { Bill, StoreService, billRoute } from '../../core/services/store.service';
-import { UiService } from '../../core/services/ui.service';
-import { MONTHS, MONTHS_SHORT, addMonths, cap, greeting, initials, monthKey, parseMonthKey, pct, round2 } from '../../core/utils/format';
-import { BalanceCardComponent } from '../../shared/components/balance-card.component';
-import { BarChartComponent, BarDatum } from '../../shared/components/bar-chart.component';
+import { StoreService, billRoute } from '../../core/services/store.service';
+import { MONTHS_SHORT, greeting, monthKey, round2 } from '../../core/utils/format';
 import { DashboardSkeletonComponent } from '../../shared/components/dashboard-skeleton.component';
-import { BillItemComponent } from '../../shared/components/bill-item.component';
-import { DonutComponent } from '../../shared/components/donut.component';
-import { GoalCardComponent } from '../../shared/components/goal-card.component';
-import { InvestmentItemComponent } from '../../shared/components/investment-item.component';
-import { MonthSelectorComponent } from '../../shared/components/month-selector.component';
 import { NotificationsModal } from '../../shared/components/notifications.modal';
-import { ProgressBarComponent } from '../../shared/components/progress-bar.component';
-import { SectionHeaderComponent } from '../../shared/components/section-header.component';
-import { SparklineComponent } from '../../shared/components/sparkline.component';
-import { SummaryCardComponent } from '../../shared/components/summary-card.component';
 import { TransactionItemComponent } from '../../shared/components/transaction-item.component';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
-import { openTransactionForm } from '../transactions/transaction-form.modal';
+import { openGastei } from '../gastei/gastei.modal';
 
-/** [F] Dashboard · Início */
+interface Pending {
+  id: string;
+  title: string;
+  sub: string;
+  icon: string;
+  tone: 'warn' | 'danger' | 'ok';
+  open: () => void;
+}
+
+/** Início — só o essencial: saldo, Gastei, pendências, atalhos e investimentos */
 @Component({
   selector: 'mf-dashboard',
-  imports: [
-    IonHeader, IonToolbar, IonContent, IonIcon, IonRefresher, IonRefresherContent, MoneyPipe,
-    BalanceCardComponent, SummaryCardComponent, ProgressBarComponent, BarChartComponent, SparklineComponent, DonutComponent,
-    SectionHeaderComponent, TransactionItemComponent, BillItemComponent, GoalCardComponent, MonthSelectorComponent, DashboardSkeletonComponent, InvestmentItemComponent,
-  ],
+  imports: [IonHeader, IonToolbar, IonContent, IonIcon, IonRefresher, IonRefresherContent, MoneyPipe, TransactionItemComponent, DashboardSkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.scss',
@@ -37,98 +30,75 @@ export class DashboardPage {
   protected readonly store = inject(StoreService);
   private readonly router = inject(Router);
   private readonly modal = inject(ModalController);
-  private readonly ui = inject(UiService);
 
-  readonly month = this.store.selectedMonth;
-  readonly isCurrentMonth = computed(() => this.month() === monthKey(new Date()));
-  readonly firstName = computed(() => this.store.settings().userName.split(' ')[0] || 'Você');
-  readonly initials = computed(() => initials(this.store.settings().userName));
-  readonly greeting = greeting();
+  private readonly month = monthKey(new Date());
+  readonly firstName = computed(() => this.store.settings().userName.split(' ')[0] || '');
+  readonly greeting = greeting().replace(/,$/, this.store.settings().userName ? ',' : '');
+  readonly today = (() => {
+    const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  })();
+  readonly monthShort = computed(() => MONTHS_SHORT[new Date().getMonth()]);
+  readonly summary = computed(() => this.store.summary(this.month));
 
-  readonly prevMonthName = computed(() => MONTHS[parseMonthKey(addMonths(this.month(), -1)).getMonth()]);
-  readonly summary = computed(() => this.store.summary(this.month()));
-  readonly prevSummary = computed(() => this.store.summary(addMonths(this.month(), -1)));
-
-  readonly balance = computed(() => {
-    if (this.isCurrentMonth()) return this.store.totalBalance();
-    const [y, m] = this.month().split('-').map(Number);
-    return this.store.balanceAt(new Date(y, m, 0, 23, 59, 59));
-  });
-  readonly balanceDelta = computed(() => {
-    const [y, m] = this.month().split('-').map(Number);
-    const prev = this.store.balanceAt(new Date(y, m - 1, 0, 23, 59, 59));
-    return prev ? ((this.balance() - prev) / Math.abs(prev)) * 100 : 0;
-  });
-  readonly accountsCount = computed(() => this.store.accounts().filter((a) => a.active && a.includeInTotal).length);
-
-  readonly incomeCaption = computed(() => this.vs(this.summary().income, this.prevSummary().income));
-  readonly expenseCaption = computed(() => this.vs(this.summary().expense, this.prevSummary().expense));
-
-  readonly savingsRate = computed(() => {
+  /** barra do hero: orçamento do mês, ou o quanto da renda já saiu */
+  readonly usage = computed(() => {
+    const now = new Date();
+    const left = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+    const days = left === 0 ? 'último dia do mês' : `faltam ${left} ${left === 1 ? 'dia' : 'dias'}`;
+    const budgets = this.store.budgetsFor(this.month);
+    if (budgets.length) {
+      const planned = budgets.reduce((s, b) => s + b.limit, 0);
+      const spent = round2(budgets.reduce((s, b) => s + this.store.spentInCategory(b.categoryId, this.month), 0));
+      const pct = planned ? (spent / planned) * 100 : 0;
+      return { pct: Math.min(100, pct), over: pct > 100, label: `${Math.round(pct)}% do orçamento do mês usado · ${days}` };
+    }
     const s = this.summary();
-    return s.income ? (s.net / s.income) * 100 : 0;
-  });
-  readonly spentRate = computed(() => {
-    const s = this.summary();
-    return s.income ? (s.expense / s.income) * 100 : 0;
+    const pct = s.income ? (s.expense / s.income) * 100 : 0;
+    return { pct: Math.min(100, pct), over: pct > 100, label: s.income ? `${Math.round(pct)}% do que entrou já saiu · ${days}` : days.charAt(0).toUpperCase() + days.slice(1) };
   });
 
-  readonly chartIndex = signal(5);
-  readonly chart = computed<BarDatum[]>(() =>
-    this.store.history(this.month(), 6).map((h) => {
-      const d = parseMonthKey(h.key);
-      return { label: cap(MONTHS_SHORT[d.getMonth()]), longLabel: cap(MONTHS[d.getMonth()]), income: h.income, expense: h.expense };
-    }),
-  );
-
-  readonly wealth = computed(() => this.store.wealthHistory(this.month(), 6));
-  readonly wealthValues = computed(() => this.wealth().map((w) => w.value));
-  readonly wealthDelta = computed(() => {
-    const w = this.wealth();
-    const a = w[0]?.value ?? 0;
-    const b = w.at(-1)?.value ?? 0;
-    return a ? ((b - a) / Math.abs(a)) * 100 : 0;
+  readonly pending = computed<Pending[]>(() => {
+    const list: Pending[] = this.store
+      .bills()
+      .filter((b) => b.days <= 7)
+      .slice(0, 3)
+      .map((b) => ({
+        id: `b:${b.id}`,
+        title: b.days < 0 ? `${b.name} venceu` : b.days === 0 ? `${b.name} vence hoje` : b.days === 1 ? `${b.name} vence amanhã` : `${b.name} vence em ${b.days} dias`,
+        sub: `${this.store.hidden() ? 'R$ •••••' : b.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · ${String(b.due.getDate()).padStart(2, '0')}/${String(b.due.getMonth() + 1).padStart(2, '0')}`,
+        icon: b.kind === 'card' ? 'card-outline' : b.kind === 'debt' ? 'cash-outline' : 'calendar-outline',
+        tone: b.days < 0 ? 'danger' : 'warn',
+        open: () => this.go(billRoute(b)),
+      }));
+    const over = this.store.budgetsFor(this.month).filter((b) => this.store.spentInCategory(b.categoryId, this.month) > b.limit);
+    if (over.length) {
+      const names = over.map((b) => this.store.category(b.categoryId)?.name ?? '').filter(Boolean);
+      list.push({
+        id: 'budget',
+        title: over.length === 1 ? `${names[0]} passou do orçamento` : `${over.length} categorias passaram do orçamento`,
+        sub: over.length === 1 ? 'Veja quanto já foi no mês' : names.join(', '),
+        icon: 'warning-outline',
+        tone: 'danger',
+        open: () => this.go('/tabs/planejamento'),
+      });
+    }
+    return list;
   });
-  readonly wealthFirstLabel = computed(() => cap(MONTHS_SHORT[parseMonthKey(this.wealth()[0]?.key ?? this.month()).getMonth()]));
-  readonly wealthLastLabel = computed(() => cap(MONTHS_SHORT[parseMonthKey(this.wealth().at(-1)?.key ?? this.month()).getMonth()]));
 
-  readonly spend = computed(() => {
-    const all = this.store.categorySpend(this.month(), 'expense');
-    const top = all.slice(0, 5);
-    const rest = all.slice(5);
-    const restTotal = rest.reduce((s, x) => s + x.total, 0);
-    const restShare = rest.reduce((s, x) => s + x.share, 0);
-    const rows = top.map((x) => ({ name: x.category.name, color: x.category.color as string, total: x.total, share: x.share }));
-    if (rest.length) rows.push({ name: 'Outros', color: 'outros', total: restTotal, share: restShare });
-    return rows;
-  });
-  readonly donut = computed(() => this.spend().map((s) => ({ value: s.total, color: s.color })));
+  readonly shortcuts = [
+    { label: 'Extrato', icon: 'receipt-outline', open: () => this.go('/tabs/transacoes') },
+    { label: 'Relatórios', icon: 'bar-chart-outline', open: () => this.go('/tabs/mais/relatorios') },
+    { label: 'Vencimentos', icon: 'calendar-outline', open: () => void this.notifications() },
+    { label: 'Investir', icon: 'trending-up-outline', open: () => this.go('/tabs/mais/investimentos') },
+  ];
 
   readonly latest = computed(() => {
     const now = Date.now();
-    const list = this.isCurrentMonth() ? this.store.transactions() : this.store.txOfMonth(this.month());
-    return list.filter((t) => new Date(t.date).getTime() <= now).slice(0, 4);
+    return this.store.transactions().filter((t) => new Date(t.date).getTime() <= now).slice(0, 3);
   });
-  readonly bills = computed(() => this.store.bills().slice(0, 3));
-  readonly toReceive = computed(() => round2(this.store.receivables().filter((t) => monthKey(new Date(t.date)) <= this.month()).reduce((s, t) => s + t.amount, 0)));
-  readonly toPay = computed(() => round2(this.store.bills().filter((b) => monthKey(b.due) <= this.month()).reduce((s, b) => s + b.amount, 0)));
-  readonly goals = computed(() => this.store.goals());
   readonly invTotals = this.store.investmentTotals;
   readonly investments = computed(() => [...this.store.investments()].sort((a, b) => Number(b.mine) - Number(a.mine) || this.store.investmentBalance(b) - this.store.investmentBalance(a)));
-  readonly notificationCount = computed(() => this.store.bills().filter((b) => b.status !== 'later').length);
-
-  pct = pct;
-  protected readonly Math = Math;
-
-  private vs(cur: number, prev: number): string {
-    if (!prev) return 'sem dados do mês anterior';
-    const d = Math.round(((cur - prev) / prev) * 100);
-    return `${d >= 0 ? '+' : '−'}${Math.abs(d)}% vs. ${this.prevMonthName()}`;
-  }
-
-  onMonthChange(): void {
-    this.chartIndex.set(5);
-  }
 
   go(url: string): void {
     void this.router.navigateByUrl(url);
@@ -138,17 +108,13 @@ export class DashboardPage {
     this.go(`/tabs/transacoes/${id}`);
   }
 
-  openBill(b: Bill): void {
-    this.go(billRoute(b));
+  gastei(): void {
+    void openGastei(this.modal);
   }
 
   async notifications(): Promise<void> {
     const m = await this.modal.create({ component: NotificationsModal, cssClass: 'mf-card-modal', breakpoints: [0, 0.7, 1], initialBreakpoint: 0.7 });
     await m.present();
-  }
-
-  async add(): Promise<void> {
-    await openTransactionForm(this.modal, this.ui, this.store);
   }
 
   readonly loading = signal(false);

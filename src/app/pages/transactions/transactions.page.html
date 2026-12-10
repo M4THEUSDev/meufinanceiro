@@ -1,6 +1,6 @@
 <ion-header class="ion-no-border" [translucent]="true">
   <ion-toolbar>
-    <ion-title>Transações</ion-title>
+    <ion-title>Extrato</ion-title>
     <ion-buttons slot="end">
       <button class="mf-reset mf-action" type="button" aria-label="Nova transação" (click)="add()"><ion-icon name="add"></ion-icon></button>
     </ion-buttons>
@@ -10,10 +10,57 @@
 <ion-content [fullscreen]="true" class="mf-page">
   <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content refreshingText="Atualizando…" pullingText="Puxe para atualizar"></ion-refresher-content></ion-refresher>
   <ion-header collapse="condense" class="ion-no-border">
-    <ion-toolbar><ion-title size="large">Transações</ion-title></ion-toolbar>
+    <ion-toolbar><ion-title size="large">Extrato</ion-title></ion-toolbar>
   </ion-header>
 
   <div class="stack">
+    <div class="mf-section">
+      <div class="seg" role="tablist">
+        <button class="mf-reset" type="button" role="tab" [class.on]="view() === 'lista'" [attr.aria-selected]="view() === 'lista'" (click)="setView('lista')">Lista</button>
+        <button class="mf-reset" type="button" role="tab" [class.on]="view() === 'calendario'" [attr.aria-selected]="view() === 'calendario'" (click)="setView('calendario')">Calendário</button>
+      </div>
+    </div>
+
+    @if (view() === 'calendario') {
+      <div class="mf-section">
+        <div class="cal-nav">
+          <button class="mf-reset nav" type="button" aria-label="Mês anterior" (click)="shiftMonth(-1)"><ion-icon name="chevron-back"></ion-icon></button>
+          <span class="t-headline">{{ calLabel() }}</span>
+          <button class="mf-reset nav" type="button" aria-label="Próximo mês" (click)="shiftMonth(1)"><ion-icon name="chevron-forward"></ion-icon></button>
+        </div>
+        <div class="kpis">
+          <div class="mf-card"><span class="t-caption1 c-secondary">Entrou</span><span class="t-footnote-sb c-success nowrap">{{ calTotals().income | money }}</span></div>
+          <div class="mf-card"><span class="t-caption1 c-secondary">Saiu</span><span class="t-footnote-sb c-danger nowrap">{{ calTotals().expense | money }}</span></div>
+          <div class="mf-card"><span class="t-caption1 c-secondary">Sobrou</span><span class="t-footnote-sb nowrap" [class.c-danger]="calTotals().net < 0">{{ calTotals().net | money }}</span></div>
+        </div>
+        <div class="cal">
+          @for (w of weekdays; track $index) { <span class="wd">{{ w }}</span> }
+          @for (c of calendar(); track $index) {
+            @if (c.day) {
+              <button class="mf-reset cell" type="button" [class]="'cell l' + c.level" [class.future]="c.future" [class.today]="c.today" [class.sel]="c.day === selectedDay()"
+                [attr.aria-label]="c.day + ': ' + (c.amount ? (c.amount | money) : 'sem gastos')" (click)="pickDay(c.day)">{{ c.day }}</button>
+            } @else { <span></span> }
+          }
+        </div>
+        <div class="legend t-caption2 c-tertiary"><span>menos</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><span>mais gasto no dia</span></div>
+      </div>
+
+      @if (dayItems(); as d) {
+        <div class="mf-section day">
+          <div class="day-head t-footnote">
+            <span class="t-footnote-sb c-secondary">{{ d.label }}</span>
+            <span class="c-tertiary">{{ d.net | money: 'sign' }}</span>
+          </div>
+          @if (d.items.length) {
+            <div class="mf-card list">
+              @for (t of d.items; track t.id) { <mf-transaction-item [tx]="t" metaMode="account" (click)="open(t)"></mf-transaction-item> }
+            </div>
+          } @else {
+            <div class="mf-card nothing t-footnote c-secondary">Nada lançado neste dia.</div>
+          }
+        </div>
+      }
+    } @else {
     <div class="mf-section">
       <ion-searchbar class="mf-search" mode="ios" placeholder="Buscar por descrição ou valor" [debounce]="150"
         [value]="filters().search" (ionInput)="search($any($event).detail.value)"></ion-searchbar>
@@ -70,6 +117,7 @@
 
     @if (groups().length) {
       <p class="hint t-caption1 c-tertiary">Deslize um item para a esquerda para Editar ou Excluir</p>
+    }
     }
   </div>
 </ion-content>
