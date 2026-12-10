@@ -346,3 +346,15 @@ ion-toast.mf-toast::part(header) { font-size: 15px; line-height: 20px; font-weig
 ion-toast.mf-toast::part(message) { font-size: 13px; line-height: 18px; letter-spacing: -0.13px; color: var(--mf-text-secondary); }
 ion-toast.mf-toast::part(button) { font-weight: 600; font-size: 15px; text-transform: none; }
 ion-alert .alert-button.mf-strong { font-weight: 600; }
+
+/* folhas de ações (ActionSheet) no tema do app, claro e escuro */
+:root ion-action-sheet {
+  --background: var(--ion-card-background);
+  --backdrop-opacity: 0.5;
+  --button-color: var(--ion-text-color);
+  --button-background-selected: var(--ion-color-step-50);
+  --color: var(--mf-text-secondary);
+  .action-sheet-group { border: var(--mf-card-border); }
+  .action-sheet-destructive { color: var(--ion-color-danger) !important; }
+  .action-sheet-cancel { color: var(--ion-color-primary) !important; font-weight: 600; }
+}

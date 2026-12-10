@@ -8,6 +8,7 @@ import { NotificationsModal } from '../../shared/components/notifications.modal'
 import { TransactionItemComponent } from '../../shared/components/transaction-item.component';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { openGastei } from '../gastei/gastei.modal';
+import { HomeWidgetsComponent } from './home-widgets.component';
 
 interface Pending {
   id: string;
@@ -21,7 +22,7 @@ interface Pending {
 /** Início — só o essencial: saldo, Gastei, pendências, atalhos e investimentos */
 @Component({
   selector: 'mf-dashboard',
-  imports: [IonHeader, IonToolbar, IonContent, IonIcon, IonRefresher, IonRefresherContent, MoneyPipe, TransactionItemComponent, DashboardSkeletonComponent],
+  imports: [IonHeader, IonToolbar, IonContent, IonIcon, IonRefresher, IonRefresherContent, MoneyPipe, TransactionItemComponent, DashboardSkeletonComponent, HomeWidgetsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.scss',
