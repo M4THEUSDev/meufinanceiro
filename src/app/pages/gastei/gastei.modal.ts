@@ -1,154 +1,184 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { IonContent, IonIcon, ModalController } from '@ionic/angular/standalone';
-import { Transaction } from '../../core/models/models';
+import { Transaction, TxType } from '../../core/models/models';
 import { InboxService } from '../../core/services/inbox.service';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
-import { HIDDEN_MASK, money, startOfDay } from '../../core/utils/format';
-import { CategoryIconComponent } from '../../shared/components/category-icon.component';
+import { startOfDay } from '../../core/utils/format';
+import { CoinHeroComponent } from '../../shared/components/coin-hero.component';
 import { openPicker } from '../../shared/components/picker.modal';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { openTransactionForm } from '../transactions/transaction-form.modal';
 
 type Draft = Omit<Transaction, 'id' | 'createdAt'>;
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'] as const;
+type Key = (typeof KEYS)[number];
 
-/** Gastei — lançamento rápido por texto: "55 shawarma nubank" */
+/** Gastei — valor no teclado da tela, descrição com sugestões, categoria automática */
 @Component({
   selector: 'mf-gastei',
-  imports: [IonContent, IonIcon, CategoryIconComponent, MoneyPipe],
+  imports: [IonContent, IonIcon, CoinHeroComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <ion-content class="mf-page">
+    <ion-content class="mf-page" [scrollY]="true">
       <div class="wrap">
-        <div class="head">
-          <h1>Gastei</h1>
+        <div class="bar">
+          @if (!done()) {
+            <button class="mf-reset pill" type="button" (click)="details.set(!details())">{{ details() ? 'Menos detalhes' : 'Mais detalhes' }}</button>
+          } @else { <span></span> }
           <button class="mf-reset close" type="button" aria-label="Fechar" (click)="close()"><ion-icon name="close"></ion-icon></button>
         </div>
 
-        <form class="entry" [class.ok]="draft()" (submit)="$event.preventDefault(); save()">
-          <input #box id="gastei-texto" type="text" inputmode="text" autocomplete="off" autocapitalize="off" enterkeyhint="send"
-            placeholder="ex.: 55 shawarma nubank" aria-label="O que você gastou" [value]="text()" (input)="onInput($any($event.target).value)">
-          @if (text()) { <button class="mf-reset clear" type="button" aria-label="Limpar" (click)="clear()"><ion-icon name="close-circle"></ion-icon></button> }
-        </form>
-        <p class="hint">Escreva como falaria. Use <b>+</b> ou "recebi" para receita, "ontem" ou 05/12 para a data.</p>
+        <mf-coin-hero [state]="done() ? 'win' : 'idle'" [size]="done() ? 150 : 118" [style.--h]="done() ? '230px' : '150px'"></mf-coin-hero>
 
-        @if (draft(); as d) {
-          <div class="preview">
-            <div class="top">
-              <div class="grow">
-                <span class="cap">Vai lançar</span>
-                <span class="amount num" [class.inc]="d.type === 'income'">{{ d.type === 'income' ? '+' : '−' }} {{ d.amount | money }}</span>
-                <span class="desc">{{ d.description }}</span>
-              </div>
-              @if (category(); as c) { <mf-category-icon [icon]="c.icon" [color]="c.color" [size]="46"></mf-category-icon> }
-            </div>
-            <div class="chips">
-              <button class="mf-reset chip" type="button" [style.--c]="catColor()" (click)="pickCategory()">{{ category()?.name ?? 'Categoria' }}<ion-icon name="chevron-down"></ion-icon></button>
-              <button class="mf-reset chip" type="button" (click)="pickTarget()">{{ targetLabel() }}<ion-icon name="chevron-down"></ion-icon></button>
-              <button class="mf-reset chip" type="button" (click)="pickDate()">{{ dateLabel() }}<ion-icon name="chevron-down"></ion-icon></button>
+        @if (done(); as t) {
+          <div class="ok">
+            <span class="check"><ion-icon name="checkmark"></ion-icon></span>
+            <h2>Registrado</h2>
+            <p class="num">{{ t.type === 'income' ? '+' : '−' }} {{ t.amount | money }} · {{ t.description }}</p>
+            <p class="sub">{{ doneMeta() }}</p>
+            <div class="ok-actions">
+              <button class="mf-reset ghost" type="button" (click)="undo()">Desfazer</button>
+              <button class="mf-reset ghost strong" type="button" (click)="again()">Lançar outro</button>
             </div>
           </div>
-        } @else if (text().trim()) {
-          <div class="preview empty"><ion-icon name="help-circle-outline"></ion-icon><span>Coloque o valor, por exemplo <b>55 shawarma</b>.</span></div>
-        }
-
-        <button class="mf-reset go" type="button" [disabled]="!draft()" (click)="save()">
-          {{ draft()?.type === 'income' ? 'Lançar receita' : 'Lançar gasto' }}
-        </button>
-
-        @if (repeat().length) {
-          <div class="block">
-            <span class="cap">Toque para repetir</span>
-            <div class="chips">
-              @for (r of repeat(); track r) { <button class="mf-reset chip plain" type="button" (click)="use(r)">{{ r }}</button> }
-            </div>
+        } @else {
+          <div class="seg" role="tablist" aria-label="Tipo">
+            <button class="mf-reset" type="button" role="tab" [class.out]="type() === 'expense'" [attr.aria-selected]="type() === 'expense'" (click)="setType('expense')">Saída</button>
+            <button class="mf-reset" type="button" role="tab" [class.in]="type() === 'income'" [attr.aria-selected]="type() === 'income'" (click)="setType('income')">Entrada</button>
           </div>
-        }
 
-        @if (today().length) {
-          <div class="block">
-            <span class="cap">Lançados hoje</span>
-            <div class="mf-list">
-              @for (t of today(); track t.id) {
-                <div class="row">
-                  <i class="dot" [style.background]="dotColor(t)"></i>
-                  <span class="grow ellipsis">{{ t.description }}</span>
-                  <span class="via">{{ t.importId?.startsWith('inbox:') ? 'pelo atalho' : 'no app' }}</span>
-                  <span class="num val" [class.inc]="t.type === 'income'">{{ t.type === 'income' ? '+' : '−' }} {{ t.amount | money }}</span>
-                </div>
-              }
-            </div>
+          <div class="value">
+            <span class="q" [class.in]="type() === 'income'">{{ type() === 'income' ? 'Quanto entrou?' : 'Quanto foi?' }}</span>
+            <span class="amount num" [class.zero]="!cents()" aria-live="polite">{{ amount() | money: 'plain' : true }}</span>
           </div>
-        }
 
-        <button class="mf-reset full" type="button" (click)="fullForm()"><ion-icon name="create-outline"></ion-icon>Abrir formulário completo (parcelas, observações…)</button>
+          <div class="desc">
+            <input id="gastei-desc" type="text" autocomplete="off" enterkeyhint="done" [placeholder]="type() === 'income' ? 'De onde veio? ex.: freela' : 'O que foi? ex.: café'"
+              aria-label="Descrição" [value]="desc()" (input)="onDesc($any($event.target).value)" (keydown.enter)="$any($event.target).blur()">
+            <button class="mf-reset cat" type="button" [style.--c]="catColor()" (click)="pickCategory()">
+              @if (category(); as c) { <ion-icon [name]="c.icon"></ion-icon>{{ c.name }} } @else { Categoria }
+              <ion-icon class="dn" name="chevron-down"></ion-icon>
+            </button>
+          </div>
+
+          @if (suggestions().length) {
+            <div class="sugg">
+              @for (s of suggestions(); track s.text) { <button class="mf-reset chip" type="button" (click)="useSuggestion(s)">{{ s.text }}</button> }
+            </div>
+          }
+
+          @if (details()) {
+            <div class="more">
+              <button class="mf-reset chip strong" type="button" (click)="pickTarget()"><ion-icon name="card-outline"></ion-icon>{{ targetLabel() }}</button>
+              <button class="mf-reset chip strong" type="button" (click)="pickDate()"><ion-icon name="calendar-outline"></ion-icon>{{ dateLabel() }}</button>
+              <button class="mf-reset chip strong" type="button" (click)="fullForm()"><ion-icon name="create-outline"></ion-icon>Parcelas e notas</button>
+            </div>
+          }
+
+          <div class="pad" role="group" aria-label="Teclado numérico">
+            @for (k of keys; track k) {
+              <button class="mf-reset key" type="button" (click)="press(k)" [attr.aria-label]="k === 'del' ? 'Apagar' : k">
+                @if (k === 'del') { <ion-icon name="backspace-outline"></ion-icon> } @else { {{ k }} }
+              </button>
+            }
+          </div>
+
+          <button class="mf-reset go" type="button" [disabled]="!cents()" (click)="save()">{{ type() === 'income' ? 'Lançar entrada' : 'Lançar' }}</button>
+        }
       </div>
     </ion-content>
   `,
   styles: `
-    .wrap { display: flex; flex-direction: column; gap: 14px; padding: 18px 18px calc(32px + env(safe-area-inset-bottom)); }
-    .head { display: flex; align-items: center; justify-content: space-between; }
-    h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
-    .close { width: 36px; height: 36px; border-radius: 18px; background: var(--ion-color-step-50); display: grid; place-items: center; font-size: 18px; color: var(--mf-text-secondary); }
-    .entry { display: flex; align-items: center; height: 60px; padding: 0 12px 0 16px; border-radius: 18px; background: var(--ion-background-color);
-      border: 1.5px solid var(--mf-border-strong); transition: border-color 150ms; }
-    .entry.ok { border-color: var(--ion-color-primary); }
-    .entry input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ion-text-color); font: 500 19px/1 var(--ion-font-family); }
-    .entry input::placeholder { color: var(--mf-text-tertiary); font-weight: 400; }
-    .clear { font-size: 22px; color: var(--mf-text-tertiary); display: grid; }
-    .hint { margin: -6px 2px 0; font-size: 12px; line-height: 16px; color: var(--mf-text-secondary); }
-    .hint b { color: var(--ion-text-color); }
-    .preview { border-radius: 20px; padding: 16px; background: var(--ion-card-background); border: var(--mf-card-border); box-shadow: var(--mf-elevation-sm); }
-    .preview.empty { display: flex; align-items: center; gap: 10px; color: var(--mf-text-secondary); font-size: 14px; }
-    .preview.empty ion-icon { font-size: 22px; flex: 0 0 auto; }
-    .top { display: flex; gap: 12px; align-items: flex-start; }
-    .grow { flex: 1; min-width: 0; }
-    .cap { display: block; font-size: 12px; color: var(--mf-text-secondary); }
-    .amount { display: block; font-size: 34px; line-height: 40px; font-weight: 700; color: var(--ion-color-danger); }
-    .amount.inc, .val.inc { color: var(--ion-color-success); }
-    .desc { display: block; font-size: 16px; font-weight: 600; margin-top: 2px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-    .block .chips { margin-top: 8px; }
-    .chip { --c: var(--mf-text-secondary); display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: 17px;
-      font-size: 13px; font-weight: 500; color: var(--ion-text-color); background: color-mix(in srgb, var(--c) 16%, var(--ion-card-background));
-      border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
-    .chip ion-icon { font-size: 13px; color: var(--mf-text-secondary); }
-    .chip.plain { height: 36px; padding: 0 14px; background: var(--ion-card-background); border: 1px solid var(--mf-border-strong); }
-    .go { height: 54px; border-radius: 27px; text-align: center; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); font-size: 16px; font-weight: 700;
-      box-shadow: var(--mf-elevation-brand); transition: opacity 150ms, transform 120ms; }
+    ion-content { --background: radial-gradient(120% 60% at 50% 0%, #10241d 0%, var(--ion-background-color) 60%); }
+    .wrap { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); min-height: 100%; }
+    .bar { display: flex; justify-content: space-between; align-items: center; height: 36px; }
+    .pill { height: 32px; padding: 0 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); color: var(--ion-text-color); font-size: 13px; font-weight: 600; }
+    .close { width: 34px; height: 34px; border-radius: 17px; background: rgba(255, 255, 255, 0.08); display: grid; place-items: center; font-size: 18px; color: var(--mf-text-secondary); }
+
+    .seg { align-self: center; display: flex; padding: 3px; border-radius: 20px; background: rgba(255, 255, 255, 0.07); }
+    .seg button { height: 32px; min-width: 96px; padding: 0 16px; border-radius: 16px; font-size: 14px; font-weight: 600; color: var(--mf-text-secondary); text-align: center; transition: background 150ms, color 150ms; }
+    .seg .out { background: #f87171; color: #2a0a0a; }
+    .seg .in { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); }
+
+    .value { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .q { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fca5a5; }
+    .q.in { color: var(--ion-color-primary); }
+    .amount { font-size: 44px; line-height: 50px; font-weight: 700; }
+    .amount.zero { color: var(--mf-text-tertiary); }
+
+    .desc { display: flex; gap: 8px; align-items: center; height: 48px; padding: 0 6px 0 14px; border-radius: 14px; background: var(--ion-card-background); border: 1px solid var(--ion-border-color); }
+    .desc input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ion-text-color); font: 500 16px var(--ion-font-family); }
+    .desc input::placeholder { color: var(--mf-text-tertiary); font-weight: 400; }
+    .cat { --c: var(--mf-text-secondary); display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; border-radius: 10px; flex: 0 0 auto; max-width: 52%;
+      font-size: 13px; font-weight: 600; color: var(--ion-text-color); background: color-mix(in srgb, var(--c) 20%, var(--ion-card-background));
+      white-space: nowrap; overflow: hidden; }
+    .cat ion-icon { color: var(--c); font-size: 16px; flex: 0 0 auto; }
+    .cat ion-icon.dn { color: var(--mf-text-tertiary); font-size: 12px; }
+
+    .sugg, .more { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+    .sugg::-webkit-scrollbar, .more::-webkit-scrollbar { display: none; }
+    .more { flex-wrap: wrap; overflow: visible; }
+    .chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 17px; font-size: 13px; font-weight: 500; white-space: nowrap;
+      color: var(--ion-text-color); background: var(--ion-card-background); border: 1px solid var(--mf-border-strong); }
+    .chip.strong { background: var(--ion-color-step-50); }
+    .chip ion-icon { font-size: 15px; color: var(--mf-text-secondary); }
+
+    .pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
+    .key { height: 50px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); color: var(--ion-text-color); font-size: 22px; font-weight: 600;
+      display: grid; place-items: center; transition: background 80ms, transform 80ms; }
+    .key:active { background: rgba(255, 255, 255, 0.16); transform: scale(0.96); }
+    .key ion-icon { font-size: 24px; }
+
+    .go { height: 54px; border-radius: 16px; text-align: center; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast);
+      font-size: 17px; font-weight: 700; box-shadow: var(--mf-elevation-brand); transition: opacity 150ms, transform 100ms; }
     .go:active { transform: scale(0.98); }
-    .go:disabled { opacity: 0.35; box-shadow: none; }
-    .block { display: flex; flex-direction: column; }
-    .block .mf-list { margin-top: 8px; }
-    .row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; font-size: 14px; }
-    .dot { width: 8px; height: 8px; border-radius: 4px; flex: 0 0 auto; }
-    .via { font-size: 12px; color: var(--mf-text-tertiary); }
-    .val { min-width: 76px; text-align: right; }
-    .full { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; font-size: 14px; color: var(--mf-text-secondary); }
-    .full ion-icon { font-size: 18px; }
+    .go:disabled { opacity: 0.3; box-shadow: none; }
+
+    .ok { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-top: 6px; animation: rise 0.45s 0.35s ease-out both; }
+    .check { width: 58px; height: 58px; border-radius: 29px; display: grid; place-items: center; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); font-size: 32px;
+      box-shadow: 0 0 0 8px rgba(52, 211, 153, 0.15); }
+    .ok h2 { margin: 8px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .ok p { margin: 0; font-size: 16px; color: var(--mf-text-secondary); }
+    .ok p.sub { font-size: 13px; color: var(--mf-text-tertiary); }
+    .ok-actions { display: flex; gap: 10px; margin-top: 18px; width: 100%; }
+    .ghost { flex: 1; height: 48px; border-radius: 14px; text-align: center; font-size: 15px; font-weight: 600; background: rgba(255, 255, 255, 0.08); color: var(--ion-text-color); }
+    .ghost.strong { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .ok { animation: none; } }
   `,
 })
-export class GasteiModal implements AfterViewInit {
+export class GasteiModal implements OnDestroy {
   private readonly modal = inject(ModalController);
   private readonly store = inject(StoreService);
   private readonly inbox = inject(InboxService);
   private readonly ui = inject(UiService);
-  private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
 
-  readonly text = signal('');
-  /** escolhas feitas nos chips (valem até o texto ser apagado) */
+  readonly keys = KEYS;
+  readonly type = signal<TxType>('expense');
+  /** valor digitado em centavos (2, 0, 0, 0 → R$ 20,00) */
+  readonly cents = signal(0);
+  readonly desc = signal('');
+  readonly details = signal(false);
+  readonly done = signal<Transaction | null>(null);
+  private closeTimer: ReturnType<typeof setTimeout> | undefined;
+
   private readonly catOverride = signal<string | null>(null);
   private readonly targetOverride = signal<{ accountId: string; cardId?: string } | null>(null);
   private readonly dateOverride = signal<string | null>(null);
 
-  private readonly parsed = computed(() => this.inbox.draft(this.text()));
+  readonly amount = computed(() => this.cents() / 100);
+
+  /** o mesmo leitor do atalho: descrição → categoria aprendida, "nubank" → cartão, "ontem" → data */
   readonly draft = computed<Draft | null>(() => {
-    const d = this.parsed();
+    const value = (this.amount() || 1).toFixed(2).replace('.', ',');
+    const d = this.inbox.draft(`${this.type() === 'income' ? '+' : ''}${value} ${this.desc()}`);
     if (!d) return null;
+    const out: Draft = { ...d, amount: this.amount() };
     const cat = this.catOverride();
-    const tgt = this.targetOverride();
-    const out: Draft = { ...d };
     if (cat && this.store.category(cat)?.type === d.type) out.categoryId = cat;
+    const tgt = this.targetOverride();
     if (tgt) { out.accountId = tgt.accountId; out.cardId = d.type === 'expense' ? tgt.cardId : undefined; }
     const date = this.dateOverride();
     if (date) out.date = date;
@@ -161,88 +191,93 @@ export class GasteiModal implements AfterViewInit {
   });
   readonly targetLabel = computed(() => {
     const d = this.draft();
-    if (!d) return '';
+    if (!d) return 'Conta';
     if (d.cardId) return this.store.card(d.cardId)?.name ?? 'Cartão';
     return this.store.account(d.accountId)?.name ?? 'Conta';
   });
-  readonly dateLabel = computed(() => {
-    const d = this.draft();
-    if (!d) return '';
-    const day = startOfDay(new Date(d.date)).getTime();
-    const today = startOfDay(new Date()).getTime();
-    const diff = Math.round((today - day) / 86_400_000);
-    if (diff === 0) return 'Hoje';
-    if (diff === 1) return 'Ontem';
-    const dt = new Date(d.date);
-    return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  readonly dateLabel = computed(() => this.dayLabel(this.draft()?.date));
+  readonly doneMeta = computed(() => {
+    const t = this.done();
+    if (!t) return '';
+    const where = t.cardId ? this.store.card(t.cardId)?.name : this.store.account(t.accountId)?.name;
+    return [this.store.category(t.categoryId)?.name, where, this.dayLabel(t.date)].filter(Boolean).join(' · ');
   });
 
-  /** gastos mais repetidos nos últimos 60 dias, no formato que se digita */
-  readonly repeat = computed(() => {
-    const since = Date.now() - 60 * 86_400_000;
-    const count = new Map<string, { n: number; text: string }>();
+  /** descrições mais usadas nos últimos 90 dias, com o último valor */
+  readonly suggestions = computed(() => {
+    const since = Date.now() - 90 * 86_400_000;
+    const type = this.type();
+    const seen = new Map<string, { text: string; n: number; amount: number }>();
     for (const t of this.store.transactions()) {
-      if (t.type !== 'expense' || t.installment || new Date(t.date).getTime() < since) continue;
-      const key = t.description.toLowerCase();
-      const amount = Number.isInteger(t.amount) ? String(t.amount) : t.amount.toFixed(2).replace('.', ',');
-      const cur = count.get(key);
+      if (t.type !== type || t.installment || new Date(t.date).getTime() < since) continue;
+      const key = t.description.trim().toLowerCase();
+      const cur = seen.get(key);
       if (cur) cur.n++;
-      else count.set(key, { n: 1, text: `${t.description.toLowerCase()} ${amount}` });
+      else seen.set(key, { text: t.description.trim(), n: 1, amount: t.amount });
     }
-    return [...count.values()].filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 4).map((x) => x.text);
+    const q = this.desc().trim().toLowerCase();
+    return [...seen.values()]
+      .filter((s) => !q || (s.text.toLowerCase().includes(q) && s.text.toLowerCase() !== q))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8);
   });
-  readonly today = computed(() => {
-    const start = startOfDay(new Date()).getTime();
-    return this.store.transactions().filter((t) => new Date(t.date).getTime() >= start && new Date(t.date).getTime() <= Date.now() + 60_000).slice(0, 4);
-  });
 
-  ngAfterViewInit(): void {
-    // depois da animação do sheet; no iPhone o teclado só sobe se o toque ainda "valer"
-    setTimeout(() => this.box()?.nativeElement.focus(), 320);
+  ngOnDestroy(): void {
+    clearTimeout(this.closeTimer);
   }
 
-  onInput(v: string): void {
-    this.text.set(v);
-    if (!v.trim()) this.resetOverrides();
+  press(k: Key): void {
+    this.ui.tap();
+    const c = this.cents();
+    if (k === 'del') this.cents.set(Math.floor(c / 10));
+    else {
+      const next = k === '00' ? c * 100 : c * 10 + Number(k);
+      if (next <= 99_999_999_99) this.cents.set(next);
+    }
   }
 
-  clear(): void {
-    this.text.set('');
-    this.resetOverrides();
-    this.box()?.nativeElement.focus();
+  /** teclado físico (computador) quando o foco não está na descrição */
+  onKey(e: KeyboardEvent): void {
+    if (this.done() || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+    if (/^\d$/.test(e.key)) this.press(e.key as Key);
+    else if (e.key === 'Backspace') this.press('del');
+    else if (e.key === 'Enter' && this.cents()) this.save();
   }
 
-  use(r: string): void {
-    this.text.set(r);
-    this.resetOverrides();
-    this.box()?.nativeElement.focus();
+  setType(t: TxType): void {
+    if (t === this.type()) return;
+    this.type.set(t);
+    this.catOverride.set(null);
   }
 
-  dotColor(t: Transaction): string {
-    const c = this.store.category(t.categoryId)?.color;
-    return c ? `var(--mf-category-${c})` : 'var(--mf-text-tertiary)';
+  onDesc(v: string): void {
+    this.desc.set(v);
+    this.catOverride.set(null);
+  }
+
+  useSuggestion(s: { text: string; amount: number }): void {
+    this.desc.set(s.text);
+    this.catOverride.set(null);
+    if (!this.cents()) this.cents.set(Math.round(s.amount * 100));
   }
 
   async pickCategory(): Promise<void> {
-    const d = this.draft();
-    if (!d) return;
     const id = await openPicker(this.modal, {
       title: 'Categoria',
-      selected: d.categoryId,
+      selected: this.draft()?.categoryId,
       searchable: true,
-      options: this.store.categoriesOf(d.type).map((c) => ({ id: c.id, label: c.name, icon: c.icon, color: c.color })),
+      options: this.store.categoriesOf(this.type()).map((c) => ({ id: c.id, label: c.name, icon: c.icon, color: c.color })),
     });
     if (id) this.catOverride.set(id);
   }
 
   async pickTarget(): Promise<void> {
     const d = this.draft();
-    if (!d) return;
-    const cards = d.type === 'expense' ? this.store.cards().map((c) => ({ id: `card:${c.id}`, label: c.name, subtitle: c.bank, icon: 'card-outline', color: 'moradia', group: 'Cartões' })) : [];
+    const cards = this.type() === 'expense' ? this.store.cards().map((c) => ({ id: `card:${c.id}`, label: c.name, subtitle: c.bank, icon: 'card-outline', color: 'moradia', group: 'Cartões' })) : [];
     const accounts = this.store.activeAccounts().map((a) => ({ id: `account:${a.id}`, label: a.name, icon: 'wallet-outline', color: 'salario', group: 'Contas' }));
     const id = await openPicker(this.modal, {
-      title: d.type === 'expense' ? 'Pagou com' : 'Entrou em',
-      selected: d.cardId ? `card:${d.cardId}` : `account:${d.accountId}`,
+      title: this.type() === 'expense' ? 'Pagou com' : 'Entrou em',
+      selected: d?.cardId ? `card:${d.cardId}` : d ? `account:${d.accountId}` : null,
       options: [...cards, ...accounts],
     });
     if (!id) return;
@@ -254,8 +289,6 @@ export class GasteiModal implements AfterViewInit {
   }
 
   async pickDate(): Promise<void> {
-    const d = this.draft();
-    if (!d) return;
     const now = new Date();
     const opts = Array.from({ length: 8 }, (_, i) => {
       const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12);
@@ -264,37 +297,54 @@ export class GasteiModal implements AfterViewInit {
     });
     const id = await openPicker(this.modal, { title: 'Quando', options: opts });
     if (!id) return;
-    // hoje mantém o horário atual, para aparecer no topo do extrato
     this.dateOverride.set(startOfDay(new Date(id)).getTime() === startOfDay(now).getTime() ? now.toISOString() : id);
   }
 
   save(): void {
     const d = this.draft();
-    if (!d) return;
+    if (!d || !this.cents()) return;
     this.ui.tap();
     const tx = this.store.addTransaction(d);
-    void this.modal.dismiss(tx, 'save');
-    const value = this.store.hidden() ? HIDDEN_MASK : money(d.amount);
-    void this.ui.toast({
-      title: d.type === 'income' ? 'Receita lançada' : 'Gasto lançado',
-      message: `${d.description} · ${value} · ${this.category()?.name ?? ''}`,
-      action: { text: 'Desfazer', handler: () => void this.store.deleteTransaction(tx.id) },
-    });
+    this.done.set(tx);
+    navigator.vibrate?.(18);
+    clearTimeout(this.closeTimer);
+    this.closeTimer = setTimeout(() => void this.modal.dismiss(tx, 'save'), 3200);
+  }
+
+  undo(): void {
+    const t = this.done();
+    clearTimeout(this.closeTimer);
+    if (t) this.store.deleteTransaction(t.id);
+    this.done.set(null);
+  }
+
+  again(): void {
+    clearTimeout(this.closeTimer);
+    this.done.set(null);
+    this.cents.set(0);
+    this.desc.set('');
+    this.catOverride.set(null);
+    this.targetOverride.set(null);
+    this.dateOverride.set(null);
   }
 
   async fullForm(): Promise<void> {
     await this.modal.dismiss(null, 'cancel');
-    await openTransactionForm(this.modal, this.ui, this.store);
+    await openTransactionForm(this.modal, this.ui, this.store, { presetType: this.type() });
   }
 
   close(): void {
-    void this.modal.dismiss(null, 'cancel');
+    clearTimeout(this.closeTimer);
+    void this.modal.dismiss(this.done(), this.done() ? 'save' : 'cancel');
   }
 
-  private resetOverrides(): void {
-    this.catOverride.set(null);
-    this.targetOverride.set(null);
-    this.dateOverride.set(null);
+  private dayLabel(iso: string | undefined): string {
+    if (!iso) return 'Hoje';
+    const diff = Math.round((startOfDay(new Date()).getTime() - startOfDay(new Date(iso)).getTime()) / 86_400_000);
+    if (diff === 0) return 'Hoje';
+    if (diff === 1) return 'Ontem';
+    const dt = new Date(iso);
+    return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
   }
 }
 

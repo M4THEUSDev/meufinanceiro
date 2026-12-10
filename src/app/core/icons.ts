@@ -1,6 +1,6 @@
 import { addIcons } from 'ionicons';
 import {
-  copyOutline, addOutline, add, airplaneOutline, alertCircle, alertCircleOutline, arrowDown, arrowUp, bagHandleOutline, barChartOutline,
+  backspaceOutline, copyOutline, addOutline, add, airplaneOutline, alertCircle, alertCircleOutline, arrowDown, arrowUp, bagHandleOutline, barChartOutline,
   briefcaseOutline, businessOutline, calendarOutline, cardOutline, carOutline, cashOutline, checkmark, checkmarkCircle,
   checkmarkCircleOutline, chevronBack, chevronDown, chevronForward, closeOutline, close, cloudDownloadOutline,
   cloudUploadOutline, colorPaletteOutline, createOutline, documentTextOutline, downloadOutline, ellipsisHorizontal,
@@ -19,7 +19,7 @@ import {
 } from 'ionicons/icons';
 
 export function registerIcons(): void {
-  addIcons({
+  addIcons({ backspaceOutline,
     copyOutline, addOutline, add, airplaneOutline, alertCircle, alertCircleOutline, arrowDown, arrowUp, bagHandleOutline, barChartOutline,
     briefcaseOutline, businessOutline, calendarOutline, cardOutline, carOutline, cashOutline, checkmark, checkmarkCircle,
     checkmarkCircleOutline, chevronBack, chevronDown, chevronForward, closeOutline, close, cloudDownloadOutline,
