@@ -7,6 +7,9 @@
  * GET    /api/inbox          Authorization: Bearer CHAVE → { items: [{ id, text, at }] }
  * DELETE /api/inbox          Authorization: Bearer CHAVE, corpo { ids: [...] } → remove o que o app já lançou
  * GET    /api/inbox?ping=1   → { configured } (sem chave)
+ * PUT    /api/inbox?perfil=1 Authorization: Bearer CHAVE, corpo JSON → o app guarda categorias, contas/cartões
+ *        e o que já aprendeu (sem saldos nem valores) para a tela do botão de ação sugerir a categoria
+ * GET    /api/inbox?perfil=1 Authorization: Bearer CHAVE → { perfil } (null se o app nunca abriu com esta chave)
  *
  * A fila fica no Upstash Redis (integração do Vercel). Cada chave tem a sua fila, identificada pelo
  * SHA-256 da chave; o servidor não guarda a chave em si. Os itens somem quando o app os lança
@@ -19,6 +22,9 @@ const TTL_SECONDS = 60 * 24 * 60 * 60;
 const MAX_ITEMS = 300;
 const MAX_TEXT = 140;
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,80}$/;
+const PROFILE_TTL = 180 * 24 * 60 * 60;
+const MAX_PROFILE = 64 * 1024;
+const REF_RE = /^[A-Za-z0-9_:-]{1,80}$/;
 
 function redisEnv() {
   const url = process.env['KV_REST_API_URL'] ?? process.env['UPSTASH_REDIS_REST_URL'];
@@ -43,6 +49,15 @@ async function redis(cmds) {
 
 function queueKey(token) {
   return `mf:inbox:${createHash('sha256').update(token).digest('hex')}`;
+}
+
+function profileKey(token) {
+  return `mf:perfil:${createHash('sha256').update(token).digest('hex')}`;
+}
+
+/** escolha feita na tela do botão de ação (categoria / conta ou cartão); o app confere se ainda existe */
+function ref(v) {
+  return typeof v === 'string' && REF_RE.test(v) ? v : undefined;
 }
 
 function tokenFrom(req, url) {
@@ -73,10 +88,16 @@ const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?
 async function readMessage(req) {
   const type = req.headers.get('content-type') ?? '';
   let raw = '';
+  /** @type {{ categoria?: string, alvo?: string }} */
+  const extra = {};
   try {
     if (type.includes('application/json')) {
       const b = await req.json();
       raw = typeof b === 'string' ? b : (b['texto'] ?? b['text'] ?? b['mensagem'] ?? Object.values(b)[0]);
+      if (b && typeof b === 'object') {
+        extra.categoria = ref(b['categoria']);
+        extra.alvo = ref(b['alvo']);
+      }
     } else if (type.includes('form')) {
       const f = await req.formData();
       raw = f.get('texto') ?? f.get('text') ?? [...f.values()][0];
@@ -88,7 +109,7 @@ async function readMessage(req) {
   } catch {
     raw = '';
   }
-  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  return { msg: String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT), extra };
 }
 
 async function POST(req) {
@@ -97,7 +118,7 @@ async function POST(req) {
   if (!token) return text('❌ Chave inválida. Copie de novo a URL em Finanças → Atalho do iPhone.', 401);
   if (!redisEnv()) return text('⚙️ O recebedor ainda não foi ativado no Vercel. Veja Finanças → Atalho do iPhone.', 503);
 
-  const msg = await readMessage(req);
+  const { msg, extra } = await readMessage(req);
   if (url.searchParams.get('test') === '1') return text('✅ Tudo certo! O atalho está conectado ao app.');
   if (!msg) return text('✍️ Escreva o valor e o que foi. Ex.: 55 shawarma');
 
@@ -116,15 +137,17 @@ async function POST(req) {
     const amount = findAmount(msg);
     if (!amount) return text(`🤔 Não achei o valor em "${msg}". Ex.: 55 shawarma`);
 
-    const [count] = await redis([['HLEN', key]]);
+    const [count, linked] = await redis([['HLEN', key], ['EXISTS', profileKey(token)]]);
     if (count >= MAX_ITEMS) return text('📥 Muitos gastos esperando. Abra o app Finanças para lançá-los e tente de novo.', 429);
 
-    const item = { id: randomUUID(), text: msg, at: new Date().toISOString() };
+    const item = { id: randomUUID(), text: msg, at: new Date().toISOString(), ...(extra.categoria ? { categoria: extra.categoria } : {}), ...(extra.alvo ? { alvo: extra.alvo } : {}) };
     await redis([['HSET', key, item.id, JSON.stringify(item)], ['EXPIRE', key, TTL_SECONDS]]);
     const income = msg.startsWith('+') || /^(recebi|entrou|ganhei)\b/i.test(msg);
     const words = msg.replace(amount.raw, ' ').replace(/^\+/, '').replace(/\s+/g, ' ').trim().replace(/^(reais|real|contos?|pilas?)\b\s*/i, '');
     const rest = words.charAt(0).toUpperCase() + words.slice(1);
-    return text(`✅ ${income ? 'Receita' : 'Anotado'}: ${brl(amount.value)}${rest ? ` · ${rest}` : ''}\nEntra no app quando você abrir.`);
+    // o app manda o perfil toda vez que abre; sem perfil, esta chave provavelmente não é a do app
+    const warn = linked ? '' : '\n⚠️ O app ainda não abriu com esta chave. Abra o MeuFinanceiro; se o aviso continuar, copie de novo o endereço em Mais → Atalho do iPhone.';
+    return text(`✅ ${income ? 'Receita' : 'Anotado'}: ${brl(amount.value)}${rest ? ` · ${rest}` : ''}\nEntra no app quando você abrir.${warn}`);
   } catch (e) {
     console.error('inbox POST', e);
     return text('⚠️ Não consegui salvar agora. Tente de novo em instantes.', 502);
@@ -137,6 +160,17 @@ async function GET(req) {
   const token = tokenFrom(req, url);
   if (!token) return json({ error: 'invalid_token' }, 401);
   if (!redisEnv()) return json({ error: 'not_configured' }, 503);
+  if (url.searchParams.get('perfil') === '1') {
+    try {
+      const [raw] = await redis([['GET', profileKey(token)]]);
+      let perfil = null;
+      try { perfil = raw ? JSON.parse(raw) : null; } catch { perfil = null; }
+      return json({ perfil });
+    } catch (e) {
+      console.error('inbox GET perfil', e);
+      return json({ error: 'storage_error' }, 502);
+    }
+  }
   try {
     const [all] = await redis([['HGETALL', queueKey(token)]]);
     const items = [];
@@ -177,12 +211,36 @@ async function DELETE(req) {
   }
 }
 
-const HANDLERS = { GET, POST, DELETE };
+async function PUT(req) {
+  const url = new URL(req.url);
+  const token = tokenFrom(req, url);
+  if (!token) return json({ error: 'invalid_token' }, 401);
+  if (!redisEnv()) return json({ error: 'not_configured' }, 503);
+  if (url.searchParams.get('perfil') !== '1') return json({ error: 'not_found' }, 404);
+  const raw = await req.text();
+  if (raw.length > MAX_PROFILE) return json({ error: 'too_large' }, 413);
+  let perfil;
+  try {
+    perfil = JSON.parse(raw);
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+  if (!perfil || typeof perfil !== 'object' || Array.isArray(perfil)) return json({ error: 'bad_request' }, 400);
+  try {
+    await redis([['SET', profileKey(token), JSON.stringify(perfil), 'EX', PROFILE_TTL]]);
+    return json({ ok: true });
+  } catch (e) {
+    console.error('inbox PUT perfil', e);
+    return json({ error: 'storage_error' }, 502);
+  }
+}
+
+const HANDLERS = { GET, POST, DELETE, PUT };
 
 /** recebe uma Request (Web) e devolve uma Response — usado pelo handler e pelos testes */
 async function handle(request) {
-  const fn = HANDLERS[/** @type {'GET'|'POST'|'DELETE'} */ (request.method)];
-  if (!fn) return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, POST, DELETE' } });
+  const fn = HANDLERS[/** @type {'GET'|'POST'|'PUT'|'DELETE'} */ (request.method)];
+  if (!fn) return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, POST, PUT, DELETE' } });
   try {
     return await fn(request);
   } catch (e) {

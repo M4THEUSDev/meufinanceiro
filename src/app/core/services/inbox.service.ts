@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Transaction } from '../models/models';
 import { HIDDEN_MASK, money } from '../utils/format';
 import { parseQuickEntry, resolveQuickTarget } from '../utils/quick-entry';
-import { guessCategory, learnKey } from '../utils/statement';
+import { INCOME_RULES, RULES, guessCategory, learnKey } from '../utils/statement';
 import { StoreService } from './store.service';
 import { UiService } from './ui.service';
 
@@ -13,7 +13,27 @@ export interface InboxItem {
   id: string;
   text: string;
   at: string;
+  /** escolhidos à mão na tela do botão de ação */
+  categoria?: string;
+  alvo?: string;
 }
+
+/**
+ * O que a tela do botão de ação (gastei.html) precisa para sugerir categoria e cartão.
+ * Sem saldos nem valores: só nomes de categorias, contas e cartões e as descrições já usadas.
+ */
+export interface QuickProfile {
+  v: 1;
+  at: string;
+  cats: { id: string; name: string; type: 'expense' | 'income'; color: string }[];
+  targets: { id: string; name: string; kind: 'card' | 'account' }[];
+  def: string;
+  learned: Record<string, string>;
+  rules: { e: [string, string][]; i: [string, string][] };
+  sugg: { t: 'e' | 'i'; d: string }[];
+}
+
+const PROFILE_SENT = 'mf:perfil:enviado';
 
 export type InboxStatus = 'ok' | 'not_configured' | 'offline' | 'unavailable';
 
@@ -115,9 +135,91 @@ export class InboxService {
     for (const it of items) {
       const d = this.draft(it.text, new Date(it.at));
       if (!d) { skipped.push(it); continue; }
+      // escolhas feitas na tela do botão de ação valem se ainda existirem no app
+      const cat = it.categoria ? this.store.categories().find((c) => c.id === it.categoria && c.type === d.type) : undefined;
+      if (cat) d.categoryId = cat.id;
+      const [kind, id] = (it.alvo ?? '').split(':');
+      const card = kind === 'card' ? this.store.card(id) : undefined;
+      const account = kind === 'account' ? this.store.account(id) : undefined;
+      if (card) {
+        d.accountId = card.accountId;
+        d.cardId = d.type === 'expense' ? card.id : undefined;
+      } else if (account) {
+        d.accountId = account.id;
+        d.cardId = undefined;
+      }
       list.push({ ...d, importId: `inbox:${it.id}`, notes: 'Pelo atalho Gastei' });
     }
     return { list, skipped };
+  }
+
+  /** conta ou cartão usado quando a mensagem não diz qual */
+  defaultTarget(): string {
+    const t = this.store.settings().quickTarget;
+    const [kind, id] = (t ?? '').split(':');
+    if ((kind === 'card' && this.store.card(id)) || (kind === 'account' && this.store.account(id))) return t!;
+    const c = this.store.cards()[0];
+    if (c) return `card:${c.id}`;
+    const a = this.store.activeAccounts()[0] ?? this.store.accounts()[0];
+    return a ? `account:${a.id}` : '';
+  }
+
+  /** monta o perfil para a tela do botão de ação (pura, sem rede) */
+  profile(now: Date = new Date()): QuickProfile {
+    const cats = this.store.categories().filter((c) => !c.archived);
+    const valid = new Set(cats.map((c) => c.id));
+    const txs = [...this.store.transactions()].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+    const learned: Record<string, string> = {};
+    let n = 0;
+    for (const t of txs) {
+      if (n >= 500) break;
+      const k = `${t.type === 'expense' ? 'e' : 'i'}:${learnKey(t.description)}`;
+      if (k.length > 2 && !(k in learned) && valid.has(t.categoryId)) { learned[k] = t.categoryId; n++; }
+    }
+    const since = new Date(now.getTime() - 90 * 86400000).toISOString().slice(0, 10);
+    const freq = new Map<string, { t: 'e' | 'i'; d: string; n: number }>();
+    for (const t of txs) {
+      if (t.date < since || t.date > now.toISOString().slice(0, 10)) continue;
+      const d = t.description.trim();
+      if (!d || d.length > 40) continue;
+      const key = `${t.type}:${d.toLowerCase()}`;
+      const f = freq.get(key) ?? { t: t.type === 'expense' ? 'e' : 'i', d, n: 0 };
+      f.n++;
+      freq.set(key, f);
+    }
+    const sugg = [...freq.values()].sort((a, b) => b.n - a.n).slice(0, 16).map(({ t, d }) => ({ t, d }));
+    const rules = (list: [RegExp, string][]) => list.filter(([, id]) => valid.has(id)).map(([re, id]) => [re.source, id] as [string, string]);
+    return {
+      v: 1,
+      at: now.toISOString(),
+      cats: cats.map((c) => ({ id: c.id, name: c.name, type: c.type, color: c.color })),
+      targets: [
+        ...this.store.cards().map((c) => ({ id: `card:${c.id}`, name: c.name, kind: 'card' as const })),
+        ...this.store.activeAccounts().map((a) => ({ id: `account:${a.id}`, name: a.name, kind: 'account' as const })),
+      ],
+      def: this.defaultTarget(),
+      learned,
+      rules: { e: rules(RULES), i: rules(INCOME_RULES) },
+      sugg,
+    };
+  }
+
+  /** manda o perfil quando mudou (ou a cada 7 dias, para não expirar no servidor) */
+  async syncProfile(token: string): Promise<void> {
+    const p = this.profile();
+    const body = JSON.stringify(p);
+    const sig = `${token.slice(-6)}:${body.length}:${hash(body.replace(/"at":"[^"]*",/, ''))}`;
+    let last: { sig: string; at: number } | null = null;
+    try { last = JSON.parse(localStorage.getItem(PROFILE_SENT) ?? 'null'); } catch { last = null; }
+    if (last?.sig === sig && Date.now() - last.at < 7 * 86400000) return;
+    const r = await fetch(`${INBOX_ENDPOINT}?perfil=1`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body,
+    });
+    if (r.ok) {
+      try { localStorage.setItem(PROFILE_SENT, JSON.stringify({ sig, at: Date.now() })); } catch { /* sem espaço */ }
+    }
   }
 
   /** busca a fila, lança e limpa; devolve quantos lançamentos entraram */
@@ -134,6 +236,7 @@ export class InboxService {
       const { items } = (await r.json()) as { items: InboxItem[] };
       this.lastError.set(null);
       this.lastSync.set(new Date().toISOString());
+      void this.syncProfile(token).catch(() => undefined);
       if (!items?.length) return 0;
       const fresh = items.filter((i) => !this.store.hasImportId(`inbox:${i.id}`));
       const { list, skipped } = this.toTransactions(fresh);
@@ -163,4 +266,11 @@ export class InboxService {
       this.running = false;
     }
   }
+}
+
+/** resumo curto (não criptográfico) só para saber se o perfil mudou */
+function hash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }

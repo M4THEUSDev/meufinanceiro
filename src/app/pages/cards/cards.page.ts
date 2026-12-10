@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { AlertController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
+import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { StoreService, defaultFilters } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
 import { MONTHS, parseMoney, startOfDay } from '../../core/utils/format';
@@ -15,7 +15,7 @@ import { InvoiceModal } from './invoice.modal';
 /** [Z2] Cartões · Visão geral */
 @Component({
   selector: 'mf-cards',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, CardVisualComponent, CategoryIconComponent, SectionHeaderComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonIcon, CardVisualComponent, CategoryIconComponent, SectionHeaderComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cards.page.html',
   styleUrl: './cards.page.scss',
