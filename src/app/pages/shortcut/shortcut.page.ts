@@ -70,7 +70,8 @@ import { openPicker } from '../../shared/components/picker.modal';
                 <li>Adicione só a ação <b>Abrir URLs</b> (Abrir URL) e cole o endereço acima.</li>
                 <li>Em <b>Ajustes → Botão de Ação</b>, escolha <b>Atalho → Gastei</b>.</li>
               </ol>
-              <p class="c-secondary">Segure o botão: abre a tela do Gastei no visual do app. Toque no campo, digite <i>55 shawarma</i> e confirme.</p>
+              <p class="c-secondary">Segure o botão: abre o Gastei com a moeda. Digite o valor, escreva o que foi e toque em Lançar. Ele entra aqui quando você abrir o app.</p>
+              <p class="c-secondary">A chave deste app termina em <b>{{ keyEnd() }}</b>. A tela do botão mostra o final da chave dela embaixo; se for diferente, copie o endereço de novo e troque no atalho.</p>
             </div>
           </div>
 
@@ -165,6 +166,7 @@ export class ShortcutPage implements OnInit {
   readonly token = computed(() => this.store.settings().quickToken);
   readonly url = computed(() => (this.token() ? `${location.origin}/api/inbox?k=${this.token()}` : ''));
   /** tela do botão de ação: a chave vai depois do #, que não é enviado ao servidor */
+  readonly keyEnd = computed(() => this.token()?.slice(-4) ?? '');
   readonly pageUrl = computed(() => (this.token() ? `${location.origin}/gastei.html#k=${this.token()}` : ''));
 
   readonly examples: [string, string][] = [

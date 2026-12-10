@@ -58,11 +58,26 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
 .sugg::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;height:34px;padding:0 13px;border-radius:17px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--card);border:1px solid var(--line2)}
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:2px}
-.key{height:50px;border-radius:14px;background:rgba(255,255,255,.07);font-size:22px;font-weight:600;display:grid;place-items:center;transition:background .08s,transform .08s;touch-action:manipulation}
+.key{height:48px;border-radius:14px;background:rgba(255,255,255,.07);font-size:22px;font-weight:600;display:grid;place-items:center;transition:background .08s,transform .08s;touch-action:manipulation}
 .key:active{background:rgba(255,255,255,.16);transform:scale(.96)}
 .go{height:54px;border-radius:16px;background:var(--green);color:var(--onGreen);font-size:17px;font-weight:700;box-shadow:0 8px 22px rgba(52,211,153,.28);transition:opacity .15s,transform .1s}
 .go:active{transform:scale(.98)}
 .go:disabled{opacity:.3;box-shadow:none}
+.picks{display:flex;gap:8px}
+.pick{flex:1 1 0;display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;text-align:left}
+.pick span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .auto{flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.dot{flex:0 0 auto;width:10px;height:10px;border-radius:5px;background:var(--dim)}
+.warn{margin:0;padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.25);color:#fcd34d;font-size:13px}
+.foot{margin-top:auto;padding-top:6px;text-align:center;font-size:11px;color:var(--dim)}
+.sheet{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(0,0,0,.55);animation:fade .15s}
+.sheet .box{max-height:70svh;overflow:auto;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 14px);border-radius:22px 22px 0 0;background:#141619;border-top:1px solid var(--line);animation:up .2s ease-out}
+.sheet h3{margin:6px 6px 8px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.opt{display:flex;align-items:center;gap:12px;width:100%;height:48px;padding:0 10px;border-radius:12px;background:none;font-size:16px;text-align:left}
+.opt.on{background:rgba(52,211,153,.12);color:var(--green)}
+.opt:active{background:rgba(255,255,255,.08)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
 .err{margin:0;text-align:center;font-size:14px;color:var(--redInk)}
 .ok{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin-top:6px;animation:rise .45s .35s ease-out both}
 .check{width:58px;height:58px;border-radius:29px;display:grid;place-items:center;background:var(--green);box-shadow:0 0 0 8px rgba(52,211,153,.15)}
@@ -102,7 +117,12 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
       <span id="q" class="q">Quanto foi?</span>
       <span id="amt" class="amount zero" aria-live="polite">R$ 0,00</span>
     </div>
+    <p id="warn" class="warn" hidden></p>
     <label class="desc" for="d"><input id="d" type="text" autocomplete="off" enterkeyhint="done" placeholder="O que foi? ex.: café" aria-label="Descrição"></label>
+    <div id="picks" class="picks" hidden>
+      <button id="pCat" class="pick" type="button"><i id="pCatDot" class="dot"></i><span id="pCatName"></span><em id="pCatAuto" class="auto">auto</em></button>
+      <button id="pAlvo" class="pick" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg><span id="pAlvoName"></span></button>
+    </div>
     <div id="sugg" class="sugg" hidden></div>
     <div class="pad" role="group" aria-label="Teclado numérico">
       <button class="key" type="button" data-k="1">1</button><button class="key" type="button" data-k="2">2</button><button class="key" type="button" data-k="3">3</button>
@@ -119,10 +139,13 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
     <span class="check" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06281d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
     <h2>Registrado</h2>
     <p id="dm"></p>
+    <p id="dmeta" class="sub" hidden></p>
     <p class="sub">Entra no app quando você abrir o MeuFinanceiro.</p>
     <div class="acts"><button id="undo" class="ghost" type="button">Desfazer</button><button id="again" class="ghost strong" type="button">Lançar outro</button></div>
   </section>
+  <p id="foot" class="foot" hidden></p>
 </main>
+<div id="sheet" class="sheet" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="sheetT"></h3><div id="sheetL"></div></div></div>
 <script>
 {
   const KEY_STORE = 'mf:gastei:key';
@@ -139,7 +162,75 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
   const key = ls.get(KEY_STORE);
   if (!key) { $('nokey').hidden = false; $('entry').hidden = true; }
 
-  const state = { type: 'expense', cents: 0 };
+  const state = { type: 'expense', cents: 0, cat: null, alvo: null };
+  if (key) { $('foot').textContent = 'chave …' + key.slice(-4); $('foot').hidden = false; }
+
+  // ---------- perfil do app: categorias, contas/cartões e o que ele já aprendeu ----------
+  const PROFILE_STORE = 'mf:gastei:perfil';
+  const COLORS = { moradia: '#6366f1', alimentacao: '#f97316', transporte: '#3b82f6', saude: '#f43f5e', educacao: '#8b5cf6', assinaturas: '#ec4899', lazer: '#06b6d4', compras: '#f59e0b', salario: '#10b981', extra: '#14b8a6', reembolso: '#0ea5e9', rendimentos: '#84cc16', outros: '#64748b' };
+  let profile = null;
+  try { profile = JSON.parse(ls.get(PROFILE_STORE) || 'null'); } catch { profile = null; }
+  let rules = { e: [], i: [] };
+  function useProfile(p) {
+    profile = p && Array.isArray(p.cats) ? p : null;
+    rules = { e: [], i: [] };
+    if (profile) for (const t of ['e', 'i']) for (const [src, id] of profile.rules?.[t] ?? []) { try { rules[t].push([new RegExp(src), id]); } catch { /* regra inválida */ } }
+  }
+  useProfile(profile);
+  async function loadProfile() {
+    if (!key) return;
+    try {
+      const r = await fetch('/api/inbox?perfil=1', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' });
+      if (!r.ok) return;
+      const { perfil } = await r.json();
+      if (perfil) { ls.set(PROFILE_STORE, JSON.stringify(perfil)); useProfile(perfil); $('warn').hidden = true; }
+      else {
+        useProfile(null);
+        $('warn').textContent = 'Esta chave ainda não está ligada ao app. Abra o MeuFinanceiro uma vez; se o aviso continuar, copie o endereço de novo em Mais → Atalho do iPhone.';
+        $('warn').hidden = false;
+      }
+      render();
+    } catch { /* sem internet: usa o que já tinha */ }
+  }
+  const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const STOP = ['compra', 'pix', 'debito', 'credito', 'transferencia', 'enviada', 'recebida', 'pelo', 'para', 'com'];
+  const learnKey = (s) => norm(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !/^\d+$/.test(w) && !STOP.includes(w)).slice(0, 2).join(' ');
+  const typeKey = () => (state.type === 'income' ? 'i' : 'e');
+  const catById = (id) => profile?.cats.find((c) => c.id === id);
+  function guessCat() {
+    if (!profile) return null;
+    const t = typeKey(), type = state.type;
+    const ok = (id) => catById(id)?.type === type;
+    const d = input.value.trim();
+    if (d) {
+      const fromHistory = profile.learned?.[t + ':' + learnKey(d)];
+      if (fromHistory && ok(fromHistory)) return fromHistory;
+      const n = norm(d);
+      for (const [re, id] of rules[t]) if (re.test(n) && ok(id)) return id;
+    }
+    const fb = type === 'expense' ? 'c_outros_d' : 'c_outros_r';
+    return ok(fb) ? fb : (profile.cats.find((c) => c.type === type)?.id ?? null);
+  }
+  const currentCat = () => (state.cat && catById(state.cat)?.type === state.type ? state.cat : guessCat());
+  const currentAlvo = () => state.alvo || profile?.def || '';
+  const alvoName = (id) => profile?.targets.find((x) => x.id === id)?.name ?? 'Conta padrão';
+
+  function openSheet(title, options, selected, onPick) {
+    $('sheetT').textContent = title;
+    const list = $('sheetL');
+    list.textContent = '';
+    for (const o of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'opt' + (o.id === selected ? ' on' : '');
+      if (o.color) { const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = o.color; b.appendChild(dot); }
+      b.appendChild(document.createTextNode(o.name));
+      b.addEventListener('click', () => { onPick(o.id); $('sheet').hidden = true; render(); });
+      list.appendChild(b);
+    }
+    $('sheet').hidden = false;
+  }
+  $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').hidden = true; });
   const brl = (v) => 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const input = $('d');
 
@@ -159,9 +250,21 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
     $('amt').classList.toggle('zero', !state.cents);
     $('go').disabled = !state.cents;
     $('go').textContent = inc ? 'Lançar entrada' : 'Lançar';
-    // sugestões: descrições já usadas aqui, do tipo escolhido
+    // categoria e conta/cartão (precisa do perfil do app)
+    $('picks').hidden = !profile;
+    if (profile) {
+      const c = catById(currentCat());
+      $('pCatName').textContent = c?.name ?? 'Categoria';
+      $('pCatDot').style.background = COLORS[c?.color] ?? 'var(--dim)';
+      $('pCatAuto').hidden = !!(state.cat && catById(state.cat)?.type === state.type);
+      $('pAlvoName').textContent = alvoName(currentAlvo());
+    }
+    // sugestões: descrições já usadas (aqui e no app), do tipo escolhido
     const q = input.value.trim().toLowerCase();
-    const list = recent().filter((r) => r.type === state.type && (!q || (r.desc.toLowerCase().includes(q) && r.desc.toLowerCase() !== q))).slice(0, 8);
+    const seen = new Set();
+    const pool = [...recent(), ...(profile?.sugg ?? []).map((x) => ({ type: x.t === 'i' ? 'income' : 'expense', desc: x.d, amount: 0 }))]
+      .filter((r) => { const k = r.type + ':' + r.desc.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    const list = pool.filter((r) => r.type === state.type && (!q || (r.desc.toLowerCase().includes(q) && r.desc.toLowerCase() !== q))).slice(0, 8);
     const box = $('sugg');
     box.textContent = '';
     box.hidden = !list.length;
@@ -172,7 +275,7 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
       b.textContent = r.desc;
       b.addEventListener('click', () => {
         input.value = r.desc;
-        if (!state.cents) state.cents = Math.round(r.amount * 100);
+        if (!state.cents && r.amount) state.cents = Math.round(r.amount * 100);
         render();
       });
       box.appendChild(b);
@@ -251,11 +354,11 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
 
   // ---------- enviar ----------
   let lastText = '';
-  async function post(texto) {
+  async function post(texto, extra = {}) {
     const r = await fetch('/api/inbox', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ texto }),
+      body: JSON.stringify({ texto, ...extra }),
       cache: 'no-store',
     });
     return { ok: r.ok, msg: (await r.text()).trim() };
@@ -269,7 +372,12 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
     btn.disabled = true;
     btn.textContent = 'Lançando…';
     let res;
-    try { res = await post(texto); } catch { res = { ok: false, msg: 'Sem internet agora. Tente de novo em instantes.' }; }
+    // só manda o que foi escolhido à mão; o resto o app decide (ele também entende "nubank", "pix", "ontem"...)
+    const extra = {};
+    if (state.cat && catById(state.cat)?.type === state.type) extra.categoria = state.cat;
+    if (state.alvo) extra.alvo = state.alvo;
+    const meta = profile ? [catById(currentCat())?.name, alvoName(currentAlvo()), 'Hoje'].filter(Boolean).join(' · ') : '';
+    try { res = await post(texto, extra); } catch { res = { ok: false, msg: 'Sem internet agora. Tente de novo em instantes.' }; }
     if (!res.ok) {
       render();
       $('err').textContent = res.msg.replace(/^\W+\s*/, '') || 'Não consegui salvar agora. Tente de novo.';
@@ -280,6 +388,8 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
     remember(desc, amount);
     const label = desc ? desc.charAt(0).toUpperCase() + desc.slice(1) : (state.type === 'income' ? 'Entrada' : 'Gasto');
     $('dm').textContent = `${state.type === 'income' ? '+' : '−'} ${brl(amount)} · ${label}`;
+    $('dmeta').textContent = meta;
+    $('dmeta').hidden = !meta;
     $('entry').hidden = true;
     $('done').hidden = false;
     celebrate(true);
@@ -288,6 +398,7 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
 
   function reset() {
     state.cents = 0;
+    state.cat = null;
     input.value = '';
     $('done').hidden = true;
     $('entry').hidden = false;
@@ -298,6 +409,14 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
   document.querySelectorAll('.key').forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
   $('tOut').addEventListener('click', () => { state.type = 'expense'; render(); });
   $('tIn').addEventListener('click', () => { state.type = 'income'; render(); });
+  $('pCat').addEventListener('click', () => {
+    const opts = (profile?.cats ?? []).filter((c) => c.type === state.type).map((c) => ({ id: c.id, name: c.name, color: COLORS[c.color] ?? '#64748b' }));
+    openSheet('Categoria', opts, currentCat(), (id) => { state.cat = id; });
+  });
+  $('pAlvo').addEventListener('click', () => {
+    const opts = (profile?.targets ?? []).map((t) => ({ id: t.id, name: t.name + (t.kind === 'card' ? ' · cartão' : ' · conta') }));
+    openSheet('Lançar em', opts, currentAlvo(), (id) => { state.alvo = id; });
+  });
   input.addEventListener('input', render);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   $('go').addEventListener('click', send);
@@ -315,13 +434,14 @@ main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 1
     render();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.target === input || !$('done').hidden) return;
+    if (e.target === input || !$('done').hidden || !$('sheet').hidden) return;
     if (/^\d$/.test(e.key)) press(e.key);
     else if (e.key === 'Backspace') press('del');
     else if (e.key === 'Enter') send();
   });
 
   render();
+  loadProfile();
 }
 </script>
 </body>
