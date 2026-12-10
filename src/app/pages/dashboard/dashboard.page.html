@@ -7,184 +7,94 @@
   @if (loading()) {
     <mf-dashboard-skeleton class="skeleton"></mf-dashboard-skeleton>
   } @else {
-  <div class="mf-stack">
-    <!-- Header -->
+  <div class="home">
+    <!-- Cabeçalho -->
     <div class="header">
-      <button class="mf-reset avatar" type="button" (click)="go('/tabs/mais/configuracoes')" aria-label="Perfil">{{ initials() }}</button>
+      <span class="mark" aria-hidden="true"><ion-icon name="trending-up"></ion-icon></span>
       <div class="greet">
-        <p class="t-footnote c-secondary">{{ greeting }}</p>
-        <p class="t-title3">{{ firstName() }}</p>
+        <p class="date">{{ today }}</p>
+        <p class="hello">{{ greeting }} {{ firstName() }}</p>
       </div>
       <button class="mf-reset round" type="button" (click)="store.toggleHidden()" [attr.aria-label]="store.hidden() ? 'Mostrar valores' : 'Ocultar valores'">
         <ion-icon [name]="store.hidden() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
       </button>
-      <button class="mf-reset round" type="button" (click)="notifications()" aria-label="Notificações">
-        <ion-icon name="notifications-outline"></ion-icon>
-        @if (notificationCount()) { <span class="badge">{{ notificationCount() }}</span> }
+      <button class="mf-reset round" type="button" (click)="go('/tabs/mais')" aria-label="Mais opções e configurações">
+        <ion-icon name="settings-outline"></ion-icon>
       </button>
     </div>
 
-    <mf-month-selector class="pad" [(month)]="month" (monthChange)="onMonthChange()"></mf-month-selector>
+    <!-- Saldo -->
+    <button class="mf-reset hero" type="button" (click)="go('/tabs/mais/contas')">
+      <span class="cap">Saldo das contas</span>
+      <span class="big num">{{ store.totalBalance() | money }}</span>
+      <span class="io">
+        <span><span class="cap">Entrou em {{ monthShort() }}</span><span class="num inc">{{ summary().income | money: 'sign' }}</span></span>
+        <span><span class="cap">Saiu em {{ monthShort() }}</span><span class="num exp">{{ -summary().expense | money: 'sign' }}</span></span>
+      </span>
+      <span class="track"><span class="fill" [style.width.%]="usage().pct" [class.warn]="usage().pct >= 90" [class.over]="usage().over"></span></span>
+      <span class="cap">{{ usage().label }}</span>
+    </button>
 
-    <div class="mf-section">
-      <mf-balance-card [amount]="balance()" [delta]="balanceDelta()" [previousMonthLabel]="prevMonthName()" [accountsCount]="accountsCount()"
-        (accountsClick)="go('/tabs/mais/contas')"></mf-balance-card>
-    </div>
+    <!-- Gastei -->
+    <button class="mf-reset gastei" type="button" (click)="gastei()">
+      <ion-icon name="pencil-outline" class="pen"></ion-icon>
+      <span class="ph">Gastei… ex.: 55 shawarma</span>
+      <span class="go"><ion-icon name="add"></ion-icon></span>
+    </button>
 
-    <!-- Resumo mensal -->
-    <div class="mf-section">
-      <div class="row2">
-        <mf-summary-card type="income" [amount]="summary().income" [caption]="incomeCaption()"></mf-summary-card>
-        <mf-summary-card type="expense" [amount]="summary().expense" [caption]="expenseCaption()"></mf-summary-card>
-      </div>
-      <div class="mf-card result">
-        <div class="result-top">
-          <span class="ic" [class.neg]="summary().net < 0"><ion-icon [name]="summary().net >= 0 ? 'trending-up' : 'trending-down'"></ion-icon></span>
-          <div class="grow">
-            <p class="t-footnote-sb c-secondary">Resultado do mês</p>
-            <p class="t-amount-medium" [class.c-primary-shade]="summary().net >= 0" [class.c-danger]="summary().net < 0">{{ summary().net | money: 'sign' }}</p>
-          </div>
-          @if (summary().income > 0) {
-            <span class="mf-pill rate" [class.neg]="savingsRate() < 0">{{ pct(savingsRate(), 1) }} {{ savingsRate() >= 0 ? 'poupado' : 'no vermelho' }}</span>
+    <!-- Pendências -->
+    <div class="sec">
+      <div class="sec-head"><span class="title">Pendências</span><span class="cap">{{ pending().length ? pending().length + (pending().length === 1 ? ' item' : ' itens') : '' }}</span></div>
+      @if (pending().length) {
+        <div class="mf-list">
+          @for (p of pending(); track p.id) {
+            <button class="mf-reset pend" type="button" (click)="p.open()">
+              <span class="pic" [class]="p.tone"><ion-icon [name]="p.icon"></ion-icon></span>
+              <span class="grow"><span class="pt">{{ p.title }}</span><span class="ps">{{ p.sub }}</span></span>
+              <ion-icon class="chev" name="chevron-forward"></ion-icon>
+            </button>
           }
         </div>
-        <mf-progress-bar [value]="spentRate() / 100" [color]="spentRate() > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-primary)'"></mf-progress-bar>
-        <div class="legend t-caption1">
-          <span class="c-secondary">Gasto {{ pct(spentRate()) }} da renda</span>
-          <span class="c-tertiary">Meta de economia: {{ store.settings().savingsGoalPct }}%</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Ganhos e dívidas -->
-    <div class="mf-section">
-      <button class="mf-reset mf-card owe" type="button" (click)="go('/tabs/mais/financas')">
-        <div class="owe-head"><span class="t-headline">Ganhos e dívidas</span><ion-icon name="chevron-forward"></ion-icon></div>
-        <div class="owe-grid">
-          <div><span class="t-caption1 c-secondary">A receber</span><span class="t-footnote-sb c-success nowrap">{{ toReceive() | money: 'int' }}</span></div>
-          <div><span class="t-caption1 c-secondary">A pagar</span><span class="t-footnote-sb c-danger nowrap">{{ toPay() | money: 'int' }}</span></div>
-          <div><span class="t-caption1 c-secondary">Dívidas</span><span class="t-footnote-sb nowrap">{{ store.debtSummary().total | money: 'int' }}</span></div>
-        </div>
-      </button>
-    </div>
-
-    <!-- Gráficos -->
-    <div class="mf-section">
-      <div class="mf-card chart">
-        <div class="ch-head"><p class="t-headline">Receitas x Despesas</p><p class="t-footnote c-secondary">6 meses</p></div>
-        <div class="ch-legend t-caption1 c-secondary">
-          <span><i class="dot inc"></i>Receitas</span><span><i class="dot exp"></i>Despesas</span>
-        </div>
-        <mf-bar-chart [data]="chart()" [(activeIndex)]="chartIndex"></mf-bar-chart>
-      </div>
-
-      <div class="mf-card wealth">
-        <div class="ch-head">
-          <div>
-            <p class="t-headline">Evolução do patrimônio</p>
-            <p class="t-footnote c-secondary">Saldo consolidado · 6 meses</p>
-          </div>
-          <span class="mf-pill delta" [class.neg]="wealthDelta() < 0">
-            <ion-icon [name]="wealthDelta() >= 0 ? 'trending-up' : 'trending-down'"></ion-icon>{{ wealthDelta() >= 0 ? '+' : '−' }}{{ pct(Math.abs(wealthDelta()), 1) }}
-          </span>
-        </div>
-        <mf-sparkline [values]="wealthValues()" [color]="wealthDelta() >= 0 ? 'var(--ion-color-success)' : 'var(--ion-color-danger)'"></mf-sparkline>
-        <div class="range t-caption1">
-          <span class="c-tertiary">{{ wealthFirstLabel() }} · {{ wealth()[0]?.value ?? 0 | money: 'int' }}</span>
-          <span class="strong">{{ wealthLastLabel() }} · {{ wealth().at(-1)?.value ?? 0 | money: 'int' }}</span>
-        </div>
-      </div>
-
-      <div class="mf-card cats">
-        <div class="ch-head">
-          <p class="t-headline">Despesas por categoria</p>
-          <button class="mf-reset t-subhead-sb link" type="button" (click)="go('/tabs/mais/relatorios')">Ver relatório</button>
-        </div>
-        @if (spend().length) {
-          <div class="cats-body">
-            <mf-donut [segments]="donut()" [size]="124">
-              <span class="t-caption2 c-tertiary">Total</span>
-              <span class="t-footnote-sb">{{ summary().expense | money: 'int' }}</span>
-            </mf-donut>
-            <div class="cats-legend">
-              @for (s of spend(); track s.name) {
-                <div class="lg"><i class="dot" [style.background]="'var(--mf-category-' + s.color + ')'"></i><span class="t-footnote grow ellipsis">{{ s.name }}</span><span class="t-footnote-sb c-secondary">{{ pct(s.share * 100) }}</span></div>
-              }
-            </div>
-          </div>
-        } @else {
-          <div class="mf-empty"><ion-icon name="pie-chart-outline"></ion-icon><p class="t-footnote">Sem despesas neste mês.</p></div>
-        }
-      </div>
-    </div>
-
-    <!-- Últimas transações -->
-    <div class="mf-section">
-      <mf-section-header title="Últimas transações" action="Ver todas" (actionClick)="go('/tabs/transacoes')"></mf-section-header>
-      @if (latest().length) {
-        <div class="mf-list">
-          @for (t of latest(); track t.id) { <mf-transaction-item [tx]="t" (click)="openTx(t.id)"></mf-transaction-item> }
-        </div>
       } @else {
-        <div class="mf-card mf-empty">
-          <ion-icon name="receipt-outline"></ion-icon>
-          <p class="t-headline">Nenhuma transação ainda</p>
-          <p class="t-footnote">Toque no + para registrar sua primeira receita ou despesa.</p>
-          <button class="mf-reset t-subhead-sb link" type="button" (click)="add()">Adicionar transação</button>
-        </div>
+        <div class="mf-card done"><ion-icon name="checkmark-circle"></ion-icon><span>Tudo em dia. Nenhuma conta vence nos próximos 7 dias.</span></div>
       }
     </div>
 
-    <!-- Próximos vencimentos -->
-    @if (bills().length) {
-      <div class="mf-section">
-        <mf-section-header title="Próximos vencimentos" action="Ver agenda" (actionClick)="notifications()"></mf-section-header>
-        <div class="mf-list">
-          @for (b of bills(); track b.id) { <mf-bill-item [bill]="b" (click)="openBill(b)"></mf-bill-item> }
-        </div>
-      </div>
-    }
-
-    <!-- Metas financeiras -->
-    <div class="mf-section">
-      <mf-section-header title="Metas financeiras" action="Ver todas" (actionClick)="go('/tabs/mais/metas')"></mf-section-header>
-      @if (goals().length) {
-        <div class="carousel">
-          @for (g of goals(); track g.id) { <mf-goal-card [goal]="g" (click)="go('/tabs/mais/metas/' + g.id)"></mf-goal-card> }
-        </div>
-      } @else {
-        <div class="mf-card mf-empty">
-          <ion-icon name="flag-outline"></ion-icon>
-          <p class="t-footnote">Crie uma meta para acompanhar seus objetivos.</p>
-          <button class="mf-reset t-subhead-sb link" type="button" (click)="go('/tabs/mais/metas')">Criar meta</button>
-        </div>
+    <!-- Atalhos -->
+    <div class="shortcuts">
+      @for (s of shortcuts; track s.label) {
+        <button class="mf-reset sc" type="button" (click)="s.open()">
+          <span class="sci"><ion-icon [name]="s.icon"></ion-icon></span>{{ s.label }}
+        </button>
       }
     </div>
 
     <!-- Investimentos -->
-    <div class="mf-section">
-      <mf-section-header title="Investimentos" action="Ver todos" (actionClick)="go('/tabs/mais/investimentos')"></mf-section-header>
-      @if (investments().length) {
-        <div class="mf-card inv-total">
-          <div class="grow"><span class="t-footnote c-secondary">Total investido</span><span class="t-title2 nowrap">{{ invTotals().total | money }}</span></div>
-          @if (invTotals().others) {
-            <div class="split">
-              <span class="t-caption1 c-secondary">Seu <b>{{ invTotals().mine | money }}</b></span>
-              <span class="t-caption1 c-secondary">Terceiros <b>{{ invTotals().others | money }}</b></span>
-            </div>
+    @if (investments().length) {
+      <button class="mf-reset mf-card inv" type="button" (click)="go('/tabs/mais/investimentos')">
+        <span class="grow"><span class="cap">Investimentos · {{ investments().length }} {{ investments().length === 1 ? 'carteira' : 'carteiras' }}</span><span class="num invt">{{ invTotals().total | money }}</span></span>
+        <span class="inv-list">
+          @for (i of investments().slice(0, 3); track i.id) {
+            <span><span class="cap ellipsis">{{ i.name }}</span> <span class="num">{{ store.investmentBalance(i) | money: 'int' }}</span></span>
           }
-        </div>
+        </span>
+      </button>
+    } @else {
+      <button class="mf-reset mf-card inv" type="button" (click)="go('/tabs/mais/investimentos')">
+        <span class="grow"><span class="cap">Investimentos</span><span class="pt">Cadastre seus investimentos</span></span>
+        <ion-icon class="chev" name="chevron-forward"></ion-icon>
+      </button>
+    }
+
+    <!-- Últimos lançamentos -->
+    @if (latest().length) {
+      <div class="sec">
+        <div class="sec-head"><span class="title">Últimos lançamentos</span><button class="mf-reset link" type="button" (click)="go('/tabs/transacoes')">Ver extrato</button></div>
         <div class="mf-list">
-          @for (i of investments(); track i.id) { <mf-investment-item [inv]="i" (click)="go('/tabs/mais/investimentos/' + i.id)"></mf-investment-item> }
+          @for (t of latest(); track t.id) { <mf-transaction-item [tx]="t" (click)="openTx(t.id)"></mf-transaction-item> }
         </div>
-      } @else {
-        <div class="mf-card mf-empty">
-          <ion-icon name="trending-up-outline"></ion-icon>
-          <p class="t-footnote">Cadastre seus investimentos para acompanhar o saldo e os resgates.</p>
-          <button class="mf-reset t-subhead-sb link" type="button" (click)="go('/tabs/mais/investimentos')">Adicionar investimento</button>
-        </div>
-      }
-    </div>
+      </div>
+    }
   </div>
   }
 </ion-content>

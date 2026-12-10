@@ -122,7 +122,8 @@ async function POST(req) {
     const item = { id: randomUUID(), text: msg, at: new Date().toISOString() };
     await redis([['HSET', key, item.id, JSON.stringify(item)], ['EXPIRE', key, TTL_SECONDS]]);
     const income = msg.startsWith('+') || /^(recebi|entrou|ganhei)\b/i.test(msg);
-    const rest = msg.replace(amount.raw, ' ').replace(/^\+/, '').replace(/\s+/g, ' ').trim().replace(/^(reais|real|contos?|pilas?)\b\s*/i, '');
+    const words = msg.replace(amount.raw, ' ').replace(/^\+/, '').replace(/\s+/g, ' ').trim().replace(/^(reais|real|contos?|pilas?)\b\s*/i, '');
+    const rest = words.charAt(0).toUpperCase() + words.slice(1);
     return text(`✅ ${income ? 'Receita' : 'Anotado'}: ${brl(amount.value)}${rest ? ` · ${rest}` : ''}\nEntra no app quando você abrir.`);
   } catch (e) {
     console.error('inbox POST', e);

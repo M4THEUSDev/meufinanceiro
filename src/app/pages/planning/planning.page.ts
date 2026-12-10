@@ -101,6 +101,10 @@ export class PlanningPage {
     if (id) await openBudgetForm(this.modal, { budgetId: id, month: this.month() });
   }
 
+  go(url: string): void {
+    void this.router.navigateByUrl(url);
+  }
+
   open(id: string): void {
     void this.router.navigateByUrl(`/tabs/planejamento/${id}`);
   }

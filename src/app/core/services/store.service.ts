@@ -22,7 +22,7 @@ export interface Bill {
 
 /** rota para abrir um vencimento */
 export function billRoute(b: Pick<Bill, 'kind' | 'refId'>): string {
-  if (b.kind === 'card') return '/tabs/mais/cartoes';
+  if (b.kind === 'card') return '/tabs/cartoes';
   if (b.kind === 'debt') return '/tabs/mais/financas';
   return `/tabs/transacoes/${b.refId}`;
 }
@@ -191,7 +191,8 @@ export class StoreService {
     return {
       ...d,
       version: DATA_VERSION,
-      settings: { ...seed.settings, ...d.settings },
+      // v6: visual novo é escuro; quem estava em "Sistema" passa para Escuro (pode voltar nos Ajustes)
+      settings: { ...seed.settings, ...d.settings, ...(d.version < 6 && d.settings.theme === 'system' ? { theme: 'dark' as const } : {}) },
       accounts: d.accounts ?? [],
       categories: [...(d.categories ?? []), ...DEFAULT_CATEGORIES.filter((c) => !ids.has(c.id))],
       budgets: d.budgets ?? [],

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { StoreService } from '../../core/services/store.service';
 import { initials } from '../../core/utils/format';
 import { APP_VERSION } from '../splash/splash.page';
@@ -8,10 +8,10 @@ import { APP_VERSION } from '../splash/splash.page';
 /** [N] Mais · Menu */
 @Component({
   selector: 'mf-more',
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon],
+  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButtons, IonBackButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ion-header class="ion-no-border" [translucent]="true"><ion-toolbar><ion-title>Mais</ion-title></ion-toolbar></ion-header>
+    <ion-header class="ion-no-border" [translucent]="true"><ion-toolbar><ion-buttons slot="start"><ion-back-button defaultHref="/tabs/inicio" text="Início"></ion-back-button></ion-buttons><ion-title>Mais</ion-title></ion-toolbar></ion-header>
     <ion-content [fullscreen]="true" class="mf-page">
       <ion-header collapse="condense" class="ion-no-border"><ion-toolbar><ion-title size="large">Mais</ion-title></ion-toolbar></ion-header>
       <div class="body">
@@ -78,7 +78,7 @@ export class MorePage {
     { label: 'Contas fixas e salário', icon: 'repeat-outline', color: 'var(--mf-category-transporte)', url: '/tabs/mais/recorrentes' },
     { label: 'Minhas contas', icon: 'wallet-outline', color: 'var(--mf-category-educacao)', url: '/tabs/mais/contas' },
     { label: 'Categorias', icon: 'pricetag-outline', color: 'var(--mf-category-alimentacao)', url: '/tabs/mais/categorias' },
-    { label: 'Cartões de crédito', icon: 'card-outline', color: 'var(--mf-category-moradia)', url: '/tabs/mais/cartoes' },
+    { label: 'Cartões de crédito', icon: 'card-outline', color: 'var(--mf-category-moradia)', url: '/tabs/cartoes' },
     { label: 'Metas financeiras', icon: 'flag-outline', color: 'var(--mf-category-salario)', url: '/tabs/mais/metas' },
     { label: 'Relatórios', icon: 'bar-chart-outline', color: 'var(--mf-category-transporte)', url: '/tabs/mais/relatorios' },
     { label: 'Importar extrato do banco', icon: 'cloud-upload-outline', color: 'var(--mf-category-extra)', url: '/tabs/mais/importar' },

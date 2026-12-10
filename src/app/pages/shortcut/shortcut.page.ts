@@ -57,7 +57,25 @@ import { openPicker } from '../../shared/components/picker.modal';
           </div>
 
           <div class="pad">
-            <p class="mf-label">1 · Sua URL do atalho</p>
+            <p class="mf-label">Botão de ação · tela bonita (recomendado)</p>
+            <div class="mf-card url">
+              <code class="t-caption1">{{ pageUrl() }}</code>
+              <div class="url-actions">
+                <ion-button size="small" (click)="copyPage()"><ion-icon slot="start" name="copy-outline"></ion-icon>Copiar endereço</ion-button>
+              </div>
+            </div>
+            <div class="mf-card steps t-footnote">
+              <ol>
+                <li>No app <b>Atalhos</b>, abra o atalho <b>Gastei</b> e apague as ações dele (ou crie um novo).</li>
+                <li>Adicione só a ação <b>Abrir URLs</b> (Abrir URL) e cole o endereço acima.</li>
+                <li>Em <b>Ajustes → Botão de Ação</b>, escolha <b>Atalho → Gastei</b>.</li>
+              </ol>
+              <p class="c-secondary">Segure o botão: abre a tela do Gastei no visual do app. Toque no campo, digite <i>55 shawarma</i> e confirme.</p>
+            </div>
+          </div>
+
+          <div class="pad">
+            <p class="mf-label">Ou: caixinha rápida do iPhone · 1 · URL do atalho</p>
             <div class="mf-card url">
               <code class="t-caption1">{{ url() }}</code>
               <div class="url-actions">
@@ -81,7 +99,7 @@ import { openPicker } from '../../shared/components/picker.modal';
           </div>
 
           <div class="pad">
-            <p class="mf-label">2 · Crie o atalho no iPhone</p>
+            <p class="mf-label">2 · Crie o atalho da caixinha</p>
             <div class="mf-card steps t-footnote">
               <ol>
                 <li>Abra o app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Gastei</b>.</li>
@@ -146,6 +164,8 @@ export class ShortcutPage implements OnInit {
   readonly testResult = signal('');
   readonly token = computed(() => this.store.settings().quickToken);
   readonly url = computed(() => (this.token() ? `${location.origin}/api/inbox?k=${this.token()}` : ''));
+  /** tela do botão de ação: a chave vai depois do #, que não é enviado ao servidor */
+  readonly pageUrl = computed(() => (this.token() ? `${location.origin}/gastei.html#k=${this.token()}` : ''));
 
   readonly examples: [string, string][] = [
     ['55 shawarma', 'Despesa de hoje no destino padrão'],
@@ -196,6 +216,15 @@ export class ShortcutPage implements OnInit {
       await this.ui.toast({ title: 'URL copiada', message: 'Cole no atalho, em “Obter Conteúdo do URL”.' });
     } catch {
       await this.ui.toast({ title: 'Não consegui copiar', message: 'Toque e segure a URL para copiar.', tone: 'warning' });
+    }
+  }
+
+  async copyPage(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.pageUrl());
+      await this.ui.toast({ title: 'Endereço copiado', message: 'Cole no atalho, na ação “Abrir URLs”.' });
+    } catch {
+      await this.ui.toast({ title: 'Não consegui copiar', message: 'Toque e segure o endereço para copiar.', tone: 'warning' });
     }
   }
 

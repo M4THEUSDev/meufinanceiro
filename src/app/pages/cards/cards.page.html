@@ -1,13 +1,12 @@
 <ion-header class="ion-no-border" [translucent]="true">
   <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/mais" text="Mais"></ion-back-button></ion-buttons>
-    <ion-title>Cartões de crédito</ion-title>
+    <ion-title>Cartões</ion-title>
     <ion-buttons slot="end"><button class="mf-reset mf-action" type="button" aria-label="Novo cartão" (click)="add()"><ion-icon name="add"></ion-icon></button></ion-buttons>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true" class="mf-page">
-  <ion-header collapse="condense" class="ion-no-border"><ion-toolbar><ion-title size="large">Cartões de crédito</ion-title></ion-toolbar></ion-header>
+  <ion-header collapse="condense" class="ion-no-border"><ion-toolbar><ion-title size="large">Cartões</ion-title></ion-toolbar></ion-header>
 
   @if (card(); as c) {
     <div class="body">

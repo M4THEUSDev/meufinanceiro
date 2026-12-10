@@ -23,3 +23,30 @@ ion-item-option {
 }
 ion-item-option.opt-edit { --background: var(--mf-text-secondary); --color: #fff; }
 .hint { text-align: center; margin: 0; }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--ion-card-background); border: 1px solid var(--ion-border-color);
+  button { height: 34px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--mf-text-secondary); text-align: center; }
+  button.on { background: var(--ion-color-step-50); color: var(--ion-text-color); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+}
+.cal-nav { display: flex; align-items: center; justify-content: space-between; }
+.nav { width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; background: var(--ion-card-background); border: 1px solid var(--ion-border-color); font-size: 18px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  .mf-card { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .nowrap { overflow: hidden; text-overflow: ellipsis; }
+}
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.wd { text-align: center; font-size: 11px; color: var(--mf-text-tertiary); padding-bottom: 2px; }
+.cell { height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 600; text-align: center;
+  color: var(--ion-text-color); background: var(--ion-card-background); transition: transform 100ms; }
+.cell:active { transform: scale(0.94); }
+.cell.l1, .legend .l1 { background: color-mix(in srgb, #f97316 22%, var(--ion-card-background)); }
+.cell.l2, .legend .l2 { background: color-mix(in srgb, #f97316 50%, var(--ion-card-background)); }
+.cell.l3, .legend .l3 { background: #ea6a1f; color: #1a0b03; }
+.cell.future { background: transparent; border: 1px solid var(--ion-border-color); color: var(--mf-text-tertiary); }
+.cell.today { box-shadow: inset 0 0 0 2px var(--ion-color-primary); }
+.cell.sel { outline: 2px solid var(--ion-text-color); outline-offset: 1px; }
+.legend { display: flex; align-items: center; gap: 6px;
+  i { width: 14px; height: 10px; border-radius: 3px; }
+  .l0 { background: var(--ion-card-background); border: 1px solid var(--ion-border-color); }
+}
+.nothing { padding: 14px; text-align: center; }
