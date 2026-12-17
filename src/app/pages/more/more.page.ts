@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { StoreService } from '../../core/services/store.service';
@@ -8,7 +9,7 @@ import { APP_VERSION } from '../splash/splash.page';
 /** [N] Mais · Menu */
 @Component({
   selector: 'mf-more',
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButtons, IonBackButton],
+  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButtons, IonBackButton, MfBackDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true"><ion-toolbar><ion-buttons slot="start"><ion-back-button defaultHref="/tabs/inicio" text="Início"></ion-back-button></ion-buttons><ion-title>Mais</ion-title></ion-toolbar></ion-header>

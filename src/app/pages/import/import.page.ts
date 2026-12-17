@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, ModalController, NavController,
 } from '@ionic/angular/standalone';
@@ -26,7 +27,7 @@ interface Row {
 /** Importar extrato (OFX / CSV) — tudo processado no próprio aparelho */
 @Component({
   selector: 'mf-import',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonSpinner, CategoryIconComponent],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonSpinner, CategoryIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './import.page.html',
   styleUrl: './import.page.scss',

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import {
   ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSegment, IonSegmentButton, IonTitle, IonToolbar,
 } from '@ionic/angular/standalone';
@@ -22,7 +23,7 @@ interface Agg {
 /** [Z3] Relatórios */
 @Component({
   selector: 'mf-reports',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonSegment, IonSegmentButton, DonutComponent, LineChartComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonSegment, IonSegmentButton, DonutComponent, LineChartComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reports.page.html',
   styleUrl: './reports.page.scss',

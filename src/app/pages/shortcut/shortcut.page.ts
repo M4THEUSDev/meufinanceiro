@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { InboxService, InboxStatus } from '../../core/services/inbox.service';
 import { StoreService } from '../../core/services/store.service';
@@ -8,7 +9,7 @@ import { openPicker } from '../../shared/components/picker.modal';
 /** Atalho do iPhone ("Gastei"): URL com a chave, destino padrão e passo a passo */
 @Component({
   selector: 'mf-shortcut',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true">

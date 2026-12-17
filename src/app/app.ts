@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
+import { NavHistoryService } from './core/navigation/back';
 import { InboxService } from './core/services/inbox.service';
 import { LockService } from './core/services/lock.service';
 import { UpdateService } from './core/services/update.service';
@@ -14,6 +15,7 @@ import { OfflineBannerComponent } from './shared/components/offline-banner.compo
 export class App {
   protected readonly lock = inject(LockService);
   constructor() {
+    inject(NavHistoryService);
     this.lock.init();
     inject(UpdateService).init();
     inject(InboxService).init();

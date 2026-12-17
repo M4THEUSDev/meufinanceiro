@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController,
@@ -18,7 +19,7 @@ import { DEBT_KINDS, DebtFormModal } from './debt-form.modal';
 @Component({
   selector: 'mf-finance',
   imports: [
-    IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon,
+    IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon,
     MonthSelectorComponent, CategoryIconComponent, ProgressBarComponent, BillItemComponent, MoneyPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { StoreService, defaultFilters } from '../../core/services/store.service';
@@ -13,7 +14,7 @@ import { openBudgetForm } from './budget-form.modal';
 /** [U] Planejamento · Acompanhar gastos */
 @Component({
   selector: 'mf-budget-detail',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, RingComponent, CategoryIconComponent, SectionHeaderComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, RingComponent, CategoryIconComponent, SectionHeaderComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border">

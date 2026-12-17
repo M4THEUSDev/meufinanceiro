@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { MfBackDirective, NavHistoryService } from '../../core/navigation/back';
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItemOption, IonItemOptions, IonItemSliding, IonTitle, IonToolbar,
-  ModalController, NavController,
+  ModalController,
 } from '@ionic/angular/standalone';
 import { InvestmentMoveType } from '../../core/models/models';
 import { StoreService } from '../../core/services/store.service';
@@ -28,7 +29,7 @@ interface StatementRow {
 /** Investimento · saldo, resumo e extrato com saldo após cada movimentação */
 @Component({
   selector: 'mf-investment-detail',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonItemSliding, IonItemOptions, IonItemOption, CategoryIconComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonItemSliding, IonItemOptions, IonItemOption, CategoryIconComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border">
@@ -122,7 +123,7 @@ export class InvestmentDetailPage {
   private readonly store = inject(StoreService);
   private readonly modal = inject(ModalController);
   private readonly ui = inject(UiService);
-  private readonly nav = inject(NavController);
+  private readonly history = inject(NavHistoryService);
 
   readonly id = input.required<string>();
   readonly inv = computed(() => this.store.investment(this.id()));
@@ -169,7 +170,7 @@ export class InvestmentDetailPage {
 
   async edit(): Promise<void> {
     const r = await openInvestmentForm(this.modal, this.id());
-    if (r.role === 'delete') void this.nav.back();
+    if (r.role === 'delete') this.history.back('/tabs/mais/investimentos');
   }
 
   async removeMove(moveId: string): Promise<void> {

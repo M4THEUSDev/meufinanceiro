@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { Account } from '../../core/models/models';
@@ -10,7 +11,7 @@ import { AccountFormModal } from './account-form.modal';
 /** [O] Contas · Minhas contas  /  [Q] Conta adicionada */
 @Component({
   selector: 'mf-accounts',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, IonIcon, AccountCardComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonContent, IonIcon, AccountCardComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true">

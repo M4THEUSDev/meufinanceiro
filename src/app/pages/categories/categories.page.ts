@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSearchbar, IonSegment, IonSegmentButton, IonTitle, IonToolbar, ModalController,
@@ -13,7 +14,7 @@ import { CategoryFormModal } from './category-form.modal';
 /** [Z1] Categorias · Despesas / Receitas */
 @Component({
   selector: 'mf-categories',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonSegment, IonSegmentButton, IonSearchbar, CategoryIconComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonSegment, IonSegmentButton, IonSearchbar, CategoryIconComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true">

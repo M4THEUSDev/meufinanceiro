@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { MfBackDirective, NavHistoryService } from '../../core/navigation/back';
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItemOption, IonItemOptions, IonItemSliding, IonTitle, IonToolbar,
-  ModalController, NavController,
+  ModalController,
 } from '@ionic/angular/standalone';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
@@ -14,7 +15,7 @@ import { GoalFormModal } from './goal-form.modal';
 /** [Y] Metas · Acompanhar progresso */
 @Component({
   selector: 'mf-goal-detail',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, IonItemSliding, IonItemOptions, IonItemOption, RingComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonItemSliding, IonItemOptions, IonItemOption, RingComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border">
@@ -99,7 +100,7 @@ export class GoalDetailPage {
   private readonly store = inject(StoreService);
   private readonly modal = inject(ModalController);
   private readonly ui = inject(UiService);
-  private readonly nav = inject(NavController);
+  private readonly history = inject(NavHistoryService);
 
   readonly id = input.required<string>();
   readonly goal = computed(() => this.store.goal(this.id()));
@@ -152,7 +153,7 @@ export class GoalDetailPage {
     const m = await this.modal.create({ component: GoalFormModal, componentProps: { goalId: this.id() }, cssClass: 'mf-card-modal' });
     await m.present();
     const { role } = await m.onWillDismiss();
-    if (role === 'delete') void this.nav.back();
+    if (role === 'delete') this.history.back('/tabs/mais/metas');
   }
 
   async removeContribution(cid: string): Promise<void> {
