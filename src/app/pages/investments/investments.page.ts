@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { StoreService } from '../../core/services/store.service';
@@ -9,7 +10,7 @@ import { openInvestmentForm } from './investment-form.modal';
 /** Investimentos · lista com total, o que é seu e o que é de outras pessoas */
 @Component({
   selector: 'mf-investments',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, InvestmentItemComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, InvestmentItemComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true">

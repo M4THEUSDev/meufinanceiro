@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { MfBackDirective, NavHistoryService } from '../../core/navigation/back';
 import {
-  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController, NavController,
+  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController,
 } from '@ionic/angular/standalone';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
@@ -15,7 +16,7 @@ import { openRecurringForm } from '../recurring/recurring-form.modal';
 /** [K] Transações · Detalhes  /  [M] Confirmar exclusão */
 @Component({
   selector: 'mf-transaction-detail',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, CategoryIconComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, CategoryIconComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border">
@@ -125,7 +126,7 @@ export class TransactionDetailPage {
   private readonly store = inject(StoreService);
   private readonly ui = inject(UiService);
   private readonly modal = inject(ModalController);
-  private readonly nav = inject(NavController);
+  private readonly history = inject(NavHistoryService);
 
   readonly id = input.required<string>();
   readonly tx = computed(() => this.store.transaction(this.id()));
@@ -163,6 +164,6 @@ export class TransactionDetailPage {
     const t = this.tx();
     if (!t) return;
     const ok = await confirmDeleteTransaction(this.store, this.ui, t);
-    if (ok) void this.nav.back();
+    if (ok) this.history.back('/tabs/transacoes');
   }
 }

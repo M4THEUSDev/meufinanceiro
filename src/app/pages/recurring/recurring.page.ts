@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { Recurring } from '../../core/models/models';
 import { StoreService } from '../../core/services/store.service';
@@ -10,7 +11,7 @@ import { openRecurringForm } from './recurring-form.modal';
 /** Contas fixas e receitas recorrentes */
 @Component({
   selector: 'mf-recurring',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton, IonContent, IonIcon, CategoryIconComponent, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, CategoryIconComponent, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header class="ion-no-border" [translucent]="true">

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MfBackDirective } from '../../core/navigation/back';
 import { AlertController, IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { ProjectionService } from '../../core/services/projection.service';
 import { StoreService } from '../../core/services/store.service';
@@ -8,7 +9,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 /** Próximos meses — previsão mês a mês e quando cada dívida acaba */
 @Component({
   selector: 'mf-projection',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, IonIcon, MoneyPipe],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonContent, IonIcon, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './projection.page.html',
   styleUrl: './projection.page.scss',
