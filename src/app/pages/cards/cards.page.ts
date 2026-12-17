@@ -47,9 +47,9 @@ export class CardsPage {
   });
   readonly status = computed(() => {
     const today = startOfDay(new Date());
-    if (this.open() <= 0) return { label: 'Paga', cls: 'ok' };
-    if (today >= this.closing()) return { label: 'Fechada', cls: 'closed' };
-    return { label: 'Aberta', cls: 'ok' };
+    // antes do fechamento a fatura está aberta, mesmo zerada; depois dele, ou já foi paga ou espera o pagamento
+    if (today < this.closing()) return { label: 'Aberta', cls: 'ok' };
+    return this.open() <= 0 ? { label: 'Paga', cls: 'ok' } : { label: 'Fechada', cls: 'closed' };
   });
   readonly invoiceMonth = computed(() => MONTHS[this.due().getMonth()]);
   readonly recent = computed(() => {

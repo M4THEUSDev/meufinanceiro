@@ -431,11 +431,16 @@ export class StoreService {
       groups.set(t.installment.group, [...(groups.get(t.installment.group) ?? []), t]);
     }
     return [...groups.values()]
+      // só conta como em andamento enquanto houver parcela por vir (planos quitados antes, ou com parcelas
+      // apagadas/importadas pela metade, não aparecem como abertos)
+      .filter((list) => list.some((t) => new Date(t.date).getTime() > now))
       .map((list) => {
         const sorted = list.sort((a, b) => a.date.localeCompare(b.date));
         const past = sorted.filter((t) => new Date(t.date).getTime() <= now);
         const f = sorted[0];
-        return { group: f.installment!.group, description: f.description, amount: f.amount, current: past.length, total: f.installment!.total, categoryId: f.categoryId, cardId: f.cardId! };
+        // número da última parcela já lançada (vale mesmo se o plano começou a ser registrado no meio)
+        const current = past.length ? Math.max(...past.map((t) => t.installment!.index)) : f.installment!.index - 1;
+        return { group: f.installment!.group, description: f.description, amount: f.amount, current, total: f.installment!.total, categoryId: f.categoryId, cardId: f.cardId! };
       })
       .filter((p) => p.current < p.total);
   }

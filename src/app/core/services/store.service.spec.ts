@@ -51,6 +51,21 @@ describe('StoreService', () => {
     expect(store.installmentPlans('k_platinum').some((p) => p.description === 'TV' && p.total === 3)).toBeTrue();
   });
 
+  it('parcelamento sem parcelas futuras não aparece como em andamento; registrado pela metade conta da parcela certa', () => {
+    const day = 86400000;
+    const base = { type: 'expense' as const, amount: 100, categoryId: 'c_compras', accountId: 'a_itau', cardId: 'k_platinum', paid: true };
+    // só a parcela 7 de 12 registrada (as seguintes foram quitadas): não está mais em andamento
+    store.importTransactions([{ ...base, description: 'Quitado', date: new Date(Date.now() - 20 * day).toISOString(), installment: { group: 'g_quitado', index: 7, total: 12 } }]);
+    expect(store.installmentPlans('k_platinum').some((p) => p.group === 'g_quitado')).toBeFalse();
+    // parcela 7 já passou e a 8 está por vir: em andamento, na parcela 7
+    store.importTransactions([
+      { ...base, description: 'Meio', date: new Date(Date.now() - 20 * day).toISOString(), installment: { group: 'g_meio', index: 7, total: 12 } },
+      { ...base, description: 'Meio', date: new Date(Date.now() + 10 * day).toISOString(), installment: { group: 'g_meio', index: 8, total: 12 } },
+    ]);
+    const meio = store.installmentPlans('k_platinum').find((p) => p.group === 'g_meio');
+    expect(meio?.current).toBe(7);
+  });
+
   it('filtra por tipo, categoria e busca', () => {
     const f = { ...defaultFilters(), type: 'expense' as const, categoryIds: ['c_alimentacao'] };
     const list = store.filterTransactions(f);
