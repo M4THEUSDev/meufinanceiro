@@ -1,15 +1,18 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { MfBackDirective } from '../../core/navigation/back';
 import { ActivatedRoute } from '@angular/router';
 import {
   AlertController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToggle, IonToolbar, ModalController, NavController,
 } from '@ionic/angular/standalone';
+import { BUILD_INFO } from '../../core/build-info';
 import { Settings, ThemePref } from '../../core/models/models';
 import { AuthService } from '../../core/services/auth.service';
 import { BiometricService } from '../../core/services/biometric.service';
 import { ExportService } from '../../core/services/export.service';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
+import { UpdateCheck, UpdateService } from '../../core/services/update.service';
+import { buildLabel } from '../../core/utils/build';
 import { initials } from '../../core/utils/format';
 import { openPicker } from '../../shared/components/picker.modal';
 import { APP_VERSION } from '../splash/splash.page';
@@ -28,6 +31,7 @@ export class SettingsPage {
   protected readonly bio = inject(BiometricService);
   private readonly ui = inject(UiService);
   private readonly exporter = inject(ExportService);
+  protected readonly updates = inject(UpdateService);
   private readonly alert = inject(AlertController);
   private readonly modal = inject(ModalController);
   private readonly nav = inject(NavController);
@@ -39,6 +43,9 @@ export class SettingsPage {
   readonly s = this.store.settings;
   readonly initials = computed(() => initials(this.s().userName));
   readonly version = APP_VERSION;
+  /** compilação instalada neste aparelho (ex.: "19/12 20:37 · 5c31bb9") */
+  readonly build = buildLabel(BUILD_INFO);
+  readonly checking = signal(false);
   readonly themes: { id: ThemePref; label: string }[] = [
     { id: 'light', label: 'Claro' },
     { id: 'dark', label: 'Escuro' },
@@ -232,6 +239,42 @@ export class SettingsPage {
     };
     reader.readAsText(file);
     (ev.target as HTMLInputElement).value = '';
+  }
+
+  /** Buscar atualização: abre a versão já baixada, procura uma nova ou confere no servidor se este aparelho ficou para trás */
+  async checkUpdate(): Promise<void> {
+    if (this.checking()) return;
+    this.checking.set(true);
+    let result: UpdateCheck;
+    try {
+      result = await this.updates.checkNow();
+    } finally {
+      this.checking.set(false);
+    }
+    if (result === 'ready') {
+      await this.updates.apply();
+    } else if (result === 'latest') {
+      await this.ui.toast({ title: 'Você está na versão mais recente', message: `Compilação ${this.build}.`, tone: 'success' });
+    } else if (result === 'offline') {
+      await this.ui.toast({ title: 'Não consegui verificar', message: 'Confira a conexão com a internet e tente de novo.', tone: 'warning' });
+    } else {
+      const published = this.updates.published();
+      const ok = await this.ui.confirm({
+        header: 'Há uma versão mais nova',
+        message: `Este iPhone está com a compilação ${this.build}${published ? `, e a publicada é ${buildLabel(published)}` : ''}. Recarregar o app do zero resolve; seus dados continuam salvos. Precisa de internet.`,
+        confirmText: 'Recarregar',
+      });
+      if (ok) await this.updates.reset();
+    }
+  }
+
+  async resetApp(): Promise<void> {
+    const ok = await this.ui.confirm({
+      header: 'Recarregar o app do zero?',
+      message: 'Remove o cache do app e baixa tudo de novo. Seus dados continuam salvos neste iPhone. Precisa de internet.',
+      confirmText: 'Recarregar',
+    });
+    if (ok) await this.updates.reset();
   }
 
   async deleteAll(): Promise<void> {
