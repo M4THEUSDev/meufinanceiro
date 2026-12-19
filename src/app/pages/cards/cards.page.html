@@ -11,7 +11,7 @@
   @if (card(); as c) {
     <div class="body">
       <div class="carousel" #track (scroll)="onScroll()">
-        @for (k of cards(); track k.id) { <mf-card-visual [card]="k" (click)="edit()"></mf-card-visual> }
+        @for (k of cards(); track k.id) { <mf-card-visual [card]="k" (click)="tapCard($index)"></mf-card-visual> }
       </div>
       @if (cards().length > 1) {
         <div class="pager">

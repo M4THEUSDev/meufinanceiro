@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
-import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs, ModalController } from '@ionic/angular/standalone';
+import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs, ModalController, NavController } from '@ionic/angular/standalone';
 import { UiService } from '../../core/services/ui.service';
 import { openGastei } from '../gastei/gastei.modal';
 
@@ -12,7 +12,7 @@ import { openGastei } from '../gastei/gastei.modal';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-tabs>
-      <ion-tab-bar slot="bottom" class="mf-tabbar" [class.hidden]="hideBar()">
+      <ion-tab-bar slot="bottom" class="mf-tabbar" [class.hidden]="hideBar()" (ionTabButtonClick)="onTab($event)">
         <ion-tab-button tab="inicio" href="/tabs/inicio">
           <ion-icon name="home-outline"></ion-icon>
           <ion-label>Início</ion-label>
@@ -74,6 +74,7 @@ export class TabsPage {
   private readonly modal = inject(ModalController);
   private readonly ui = inject(UiService);
   private readonly router = inject(Router);
+  private readonly nav = inject(NavController);
   /** telas empilhadas sem tab bar (Detalhes da transação, Acompanhar orçamento) */
   readonly hideBar = signal(false);
 
@@ -81,6 +82,21 @@ export class TabsPage {
     const check = (url: string) => this.hideBar.set(/^\/tabs\/((transacoes|planejamento)\/[^/?#]+|mais\/configuracoes)/.test(url));
     check(this.router.url);
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => check(e.urlAfterRedirects));
+  }
+
+  /**
+   * A barra sempre leva para a tela principal da aba. O Ionic reabria a última tela que ficou na aba, e um
+   * detalhe aberto a partir de outra aba (ex.: compra recente em Cartões) ficava preso nela:
+   * Cartões → detalhe → Voltar → Cartões → aba Extrato → o mesmo detalhe de novo, em ciclo.
+   * As telas de detalhe escondem a barra, então nada se perde ao voltar sempre para a principal.
+   */
+  onTab(ev: Event): void {
+    const tab = (ev as CustomEvent<{ tab?: string }>).detail?.tab;
+    if (!tab) return;
+    ev.stopPropagation(); // o ion-tabs não chega a reabrir a última tela da aba
+    const root = `/tabs/${tab}`;
+    if (this.router.url.split(/[?#]/)[0] === root) return;
+    void this.nav.navigateRoot(root, { animated: true, animationDirection: 'back' });
   }
 
   async add(): Promise<void> {

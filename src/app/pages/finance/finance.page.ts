@@ -14,6 +14,7 @@ import { MonthSelectorComponent } from '../../shared/components/month-selector.c
 import { ProgressBarComponent } from '../../shared/components/progress-bar.component';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { DEBT_KINDS, DebtFormModal } from './debt-form.modal';
+import { cardModal } from '../../core/navigation/card-modal';
 
 /** Ganhos e dívidas — quanto entra, o que está pendente e quanto se deve */
 @Component({
@@ -185,7 +186,7 @@ export class FinancePage {
   }
 
   async editDebt(id: string): Promise<void> {
-    const m = await this.modal.create({ component: DebtFormModal, componentProps: { debtId: id }, cssClass: 'mf-card-modal' });
+    const m = await this.modal.create({ component: DebtFormModal, componentProps: { debtId: id }, ...cardModal() });
     await m.present();
   }
 

@@ -11,6 +11,7 @@ import { daysBetween, fromDateInput, money, monthKey, shortDate, toDateInput } f
 import { CurrencyInputComponent } from '../../shared/components/currency-input.component';
 import { openPicker } from '../../shared/components/picker.modal';
 import { CategoryFormModal } from '../categories/category-form.modal';
+import { cardModal } from '../../core/navigation/card-modal';
 
 export interface TxFormResult {
   tx: Transaction;
@@ -152,7 +153,7 @@ export class TransactionFormModal implements OnInit {
       options: cats.map((c) => ({ id: c.id, label: c.name, icon: c.icon, color: c.color, group: c.custom ? 'Personalizadas' : 'Padrão' })),
     });
     if (id === '__create__') {
-      const m = await this.modalCtrl.create({ component: CategoryFormModal, componentProps: { presetType: this.type() }, cssClass: 'mf-card-modal' });
+      const m = await this.modalCtrl.create({ component: CategoryFormModal, componentProps: { presetType: this.type() }, ...cardModal() });
       await m.present();
       const { data } = await m.onWillDismiss<string>();
       if (data) this.categoryId.set(data);
@@ -288,8 +289,7 @@ export async function openTransactionForm(
   const m = await modalCtrl.create({
     component: TransactionFormModal,
     componentProps: props,
-    cssClass: 'mf-card-modal',
-    presentingElement: document.querySelector('ion-router-outlet ion-tabs') as HTMLElement ?? undefined,
+    ...cardModal(),
     canDismiss: true,
   });
   await m.present();
