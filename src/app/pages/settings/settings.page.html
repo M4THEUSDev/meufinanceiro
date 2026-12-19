@@ -127,8 +127,24 @@
     </div>
 
     <div class="pad">
+      <p class="mf-label">Aplicativo</p>
+      <div class="mf-group elevated">
+        <button class="mf-row" type="button" [disabled]="checking()" (click)="checkUpdate()">
+          <span class="lead" style="--lead: var(--mf-category-lazer)"><ion-icon name="refresh-outline"></ion-icon></span>
+          <span class="label">{{ updates.ready() ? 'Atualizar agora' : 'Buscar atualização' }}</span>
+          <span class="value" [class.c-success]="updates.ready()">{{ checking() ? 'Verificando…' : updates.ready() ? 'Pronta' : build }}</span><ion-icon class="chev" name="chevron-forward"></ion-icon>
+        </button>
+        <button class="mf-row" type="button" (click)="resetApp()">
+          <span class="lead" style="--lead: var(--mf-text-secondary)"><ion-icon name="sync-outline"></ion-icon></span>
+          <span class="label grow">Recarregar o app do zero</span><ion-icon class="chev" name="chevron-forward"></ion-icon>
+        </button>
+      </div>
+      <p class="note t-footnote c-secondary">O app procura atualização sozinho ao abrir e ao voltar para ele. Este aparelho está com a compilação {{ build }}.</p>
+    </div>
+
+    <div class="pad">
       <ion-button expand="block" class="tonal-danger" (click)="logout()"><ion-icon slot="start" name="log-out-outline"></ion-icon>Sair da conta</ion-button>
-      <p class="note t-caption1 c-tertiary center">MeuFinanceiro {{ version }} (1)</p>
+      <p class="note t-caption1 c-tertiary center">MeuFinanceiro {{ version }} · {{ build }}</p>
     </div>
   </div>
 </ion-content>

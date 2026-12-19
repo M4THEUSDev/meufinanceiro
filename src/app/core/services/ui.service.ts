@@ -10,6 +10,8 @@ export class UiService {
 
   /** Toast (Figma · Feedback & Estados · Toast) — ícone + título + mensagem, com ação opcional */
   async toast(opts: {
+    /** identifica o toast no DOM (permite saber se ele ainda está na tela) */
+    id?: string;
     title: string;
     message?: string;
     tone?: 'success' | 'danger' | 'warning' | 'info';
@@ -18,6 +20,7 @@ export class UiService {
   }): Promise<void> {
     const icon = { success: 'checkmark-circle-outline', danger: 'trash-outline', warning: 'warning-outline', info: 'information-circle-outline' }[opts.tone ?? 'success'];
     const t = await this.toastCtrl.create({
+      id: opts.id,
       header: opts.title,
       message: opts.message,
       icon,

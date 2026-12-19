@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { MfBackDirective } from '../../core/navigation/back';
 import { Router } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { BUILD_INFO } from '../../core/build-info';
 import { StoreService } from '../../core/services/store.service';
+import { buildLabel } from '../../core/utils/build';
 import { initials } from '../../core/utils/format';
 import { APP_VERSION } from '../splash/splash.page';
 
@@ -50,7 +52,7 @@ import { APP_VERSION } from '../splash/splash.page';
           </div>
         </div>
 
-        <p class="version t-caption1 c-tertiary">MeuFinanceiro {{ version }} (1) · Feito para iPhone</p>
+        <p class="version t-caption1 c-tertiary">MeuFinanceiro {{ version }} · Feito para iPhone<br />Compilação {{ build }}</p>
       </div>
     </ion-content>
   `,
@@ -70,6 +72,7 @@ export class MorePage {
   readonly s = this.store.settings;
   readonly initials = computed(() => initials(this.s().userName));
   readonly version = APP_VERSION;
+  readonly build = buildLabel(BUILD_INFO);
 
   readonly finance: { label: string; icon: string; color: string; url: string; badge?: () => string }[] = [
     { label: 'Ganhos e dívidas', icon: 'swap-vertical-outline', color: 'var(--mf-category-saude)', url: '/tabs/mais/financas' },
