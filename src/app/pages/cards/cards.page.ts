@@ -11,6 +11,7 @@ import { openTransactionForm } from '../transactions/transaction-form.modal';
 import { CardFormModal } from './card-form.modal';
 import { CardVisualComponent } from './card-visual.component';
 import { InvoiceModal } from './invoice.modal';
+import { cardModal } from '../../core/navigation/card-modal';
 
 /** [Z2] Cartões · Visão geral */
 @Component({
@@ -76,6 +77,12 @@ export class CardsPage {
     if (i !== this.index()) this.index.set(i);
   }
 
+  /** tocar no cartão que aparece pela metade traz ele para a frente; tocar no da frente abre a edição */
+  tapCard(i: number): void {
+    if (i !== this.index()) this.goTo(i);
+    else void this.edit();
+  }
+
   goTo(i: number): void {
     const el = this.track()?.nativeElement;
     const child = el?.children[i] as HTMLElement | undefined;
@@ -92,7 +99,7 @@ export class CardsPage {
 
   async edit(): Promise<void> {
     if (!this.card()) return;
-    const m = await this.modal.create({ component: CardFormModal, componentProps: { cardId: this.card()!.id }, cssClass: 'mf-card-modal' });
+    const m = await this.modal.create({ component: CardFormModal, componentProps: { cardId: this.card()!.id }, ...cardModal() });
     await m.present();
     const { role } = await m.onWillDismiss();
     if (role === 'delete') this.index.set(0);
@@ -119,7 +126,7 @@ export class CardsPage {
 
   async invoice(): Promise<void> {
     if (!this.card()) return;
-    const m = await this.modal.create({ component: InvoiceModal, componentProps: { cardId: this.card()!.id }, cssClass: 'mf-card-modal' });
+    const m = await this.modal.create({ component: InvoiceModal, componentProps: { cardId: this.card()!.id }, ...cardModal() });
     await m.present();
   }
 

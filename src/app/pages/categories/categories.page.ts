@@ -10,6 +10,7 @@ import { MONTHS, parseMonthKey } from '../../core/utils/format';
 import { CategoryIconComponent } from '../../shared/components/category-icon.component';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { CategoryFormModal } from './category-form.modal';
+import { cardModal } from '../../core/navigation/card-modal';
 
 /** [Z1] Categorias · Despesas / Receitas */
 @Component({
@@ -126,7 +127,7 @@ export class CategoriesPage {
   }
 
   async edit(c: Category): Promise<void> {
-    const m = await this.modal.create({ component: CategoryFormModal, componentProps: { categoryId: c.id }, cssClass: 'mf-card-modal' });
+    const m = await this.modal.create({ component: CategoryFormModal, componentProps: { categoryId: c.id }, ...cardModal() });
     await m.present();
   }
 }

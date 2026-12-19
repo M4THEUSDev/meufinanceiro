@@ -166,6 +166,11 @@ ion-modal.mf-sheet {
 ion-modal.mf-card-modal {
   --background: var(--ion-background-color);
 }
+/* janela em tela cheia (no Android, ou se alguma abrir sem o estilo de folha): o cabeçalho
+   desce para fora do relógio / Dynamic Island, onde o toque não chega */
+@media not all and (min-width: 768px) and (min-height: 600px) {
+  ion-modal.modal-default .mf-modal-toolbar { margin-top: var(--ion-safe-area-top, 0px); }
+}
 ion-toast.mf-toast {
   --background: var(--ion-card-background);
   --color: var(--ion-text-color);

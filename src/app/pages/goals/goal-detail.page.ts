@@ -11,6 +11,7 @@ import { RingComponent } from '../../shared/components/ring.component';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { openContribution } from './contribution.modal';
 import { GoalFormModal } from './goal-form.modal';
+import { cardModal } from '../../core/navigation/card-modal';
 
 /** [Y] Metas · Acompanhar progresso */
 @Component({
@@ -150,7 +151,7 @@ export class GoalDetailPage {
   }
 
   async edit(): Promise<void> {
-    const m = await this.modal.create({ component: GoalFormModal, componentProps: { goalId: this.id() }, cssClass: 'mf-card-modal' });
+    const m = await this.modal.create({ component: GoalFormModal, componentProps: { goalId: this.id() }, ...cardModal() });
     await m.present();
     const { role } = await m.onWillDismiss();
     if (role === 'delete') this.history.back('/tabs/mais/metas');

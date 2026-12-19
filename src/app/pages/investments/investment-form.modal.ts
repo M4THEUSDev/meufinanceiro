@@ -6,6 +6,7 @@ import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
 import { fromDateInput, shortDate, toDateInput } from '../../core/utils/format';
 import { CurrencyInputComponent } from '../../shared/components/currency-input.component';
+import { cardModal } from '../../core/navigation/card-modal';
 
 export const INVESTMENT_STYLES: { icon: string; color: CategoryColor }[] = [
   { icon: 'trending-up-outline', color: 'rendimentos' },
@@ -173,7 +174,7 @@ export class InvestmentFormModal implements OnInit {
 }
 
 export async function openInvestmentForm(modal: ModalController, investmentId?: string): Promise<{ id?: string; role?: string }> {
-  const m = await modal.create({ component: InvestmentFormModal, componentProps: { investmentId }, cssClass: 'mf-card-modal' });
+  const m = await modal.create({ component: InvestmentFormModal, componentProps: { investmentId }, ...cardModal() });
   await m.present();
   const { data, role } = await m.onWillDismiss<string>();
   return { id: data ?? undefined, role };
