@@ -37,7 +37,7 @@
           <span class="value">{{ sourceLabel() }}</span>
           <ion-icon class="chev" name="chevron-forward"></ion-icon>
         </button>
-        @if (card() && !isEdit() && !repeat()) {
+        @if (type() === 'expense' && !isEdit() && !repeat()) {
           <button class="mf-row" type="button" (click)="pickParts()">
             <span class="lead" style="--lead: var(--mf-category-moradia)"><ion-icon name="layers-outline"></ion-icon></span>
             <span class="label">Parcelas</span>

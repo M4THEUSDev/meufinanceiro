@@ -513,7 +513,9 @@ export class StoreService {
     const first = round2(t.amount - each * (parts - 1));
     const base = new Date(t.date);
     const list: Transaction[] = Array.from({ length: parts }, (_, i) => {
-      const d = new Date(base.getFullYear(), base.getMonth() + i, base.getDate(), base.getHours(), base.getMinutes());
+      // compra no dia 31 cai no último dia dos meses mais curtos (31/01 → 28/02), em vez de pular para o mês seguinte
+      const lastDay = new Date(base.getFullYear(), base.getMonth() + i + 1, 0).getDate();
+      const d = new Date(base.getFullYear(), base.getMonth() + i, Math.min(base.getDate(), lastDay), base.getHours(), base.getMinutes());
       return { ...t, id: uid('t'), amount: i === 0 ? first : each, date: d.toISOString(), createdAt: new Date().toISOString(), installment: { group, index: i + 1, total: parts } };
     });
     this.patch((d) => ({ ...d, transactions: [...list, ...d.transactions] }));
