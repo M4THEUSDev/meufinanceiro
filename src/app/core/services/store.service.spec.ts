@@ -51,6 +51,15 @@ describe('StoreService', () => {
     expect(store.installmentPlans('k_platinum').some((p) => p.description === 'TV' && p.total === 3)).toBeTrue();
   });
 
+  it('parcela de compra no fim do mês cai no último dia dos meses mais curtos', () => {
+    const list = store.addInstallments(
+      { type: 'expense', description: 'Fone', amount: 300, categoryId: 'c_compras', accountId: 'a_itau', cardId: 'k_platinum', date: new Date(2027, 0, 31, 12).toISOString(), paid: true },
+      3,
+    );
+    const days = list.map((t) => { const d = new Date(t.date); return `${d.getDate()}/${d.getMonth() + 1}`; });
+    expect(days).toEqual(['31/1', '28/2', '31/3']);
+  });
+
   it('parcelamento sem parcelas futuras não aparece como em andamento; registrado pela metade conta da parcela certa', () => {
     const day = 86400000;
     const base = { type: 'expense' as const, amount: 100, categoryId: 'c_compras', accountId: 'a_itau', cardId: 'k_platinum', paid: true };

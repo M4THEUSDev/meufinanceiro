@@ -7,7 +7,7 @@ import { Transaction, TxType } from '../../core/models/models';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
 import { catColor } from '../../core/icons';
-import { daysBetween, fromDateInput, monthKey, shortDate, toDateInput } from '../../core/utils/format';
+import { daysBetween, fromDateInput, money, monthKey, shortDate, toDateInput } from '../../core/utils/format';
 import { CurrencyInputComponent } from '../../shared/components/currency-input.component';
 import { openPicker } from '../../shared/components/picker.modal';
 import { CategoryFormModal } from '../categories/category-form.modal';
@@ -16,6 +16,9 @@ export interface TxFormResult {
   tx: Transaction;
   mode: 'create' | 'edit';
 }
+
+/** valores já preenchidos ao abrir o formulário (ex.: o que foi digitado no Gastei) */
+export type TxPreset = Partial<Pick<Transaction, 'type' | 'amount' | 'description' | 'categoryId' | 'accountId' | 'cardId' | 'date'>> & { parts?: number };
 
 /** [G] Nova transação / [L] Editar transação — ion-modal (card) */
 @Component({
@@ -46,6 +49,7 @@ export class TransactionFormModal implements OnInit {
   presetType?: TxType;
   presetCategoryId?: string;
   presetCardId?: string;
+  preset?: TxPreset;
 
   readonly type = signal<TxType>('expense');
   readonly amount = signal(0);
@@ -110,6 +114,20 @@ export class TransactionFormModal implements OnInit {
       if (c) this.accountId.set(c.accountId);
     }
     this.categoryId.set(this.presetCategoryId ?? null);
+    const p = this.preset;
+    if (!p) return;
+    if (p.type) this.type.set(p.type);
+    if (p.amount && p.amount > 0) this.amount.set(p.amount);
+    if (p.description?.trim()) this.description.set(p.description.trim());
+    if (p.categoryId && this.store.category(p.categoryId)?.type === this.type()) this.categoryId.set(p.categoryId);
+    if (p.accountId && this.store.account(p.accountId)) this.accountId.set(p.accountId);
+    const c = p.cardId && this.type() === 'expense' ? this.store.card(p.cardId) : undefined;
+    if (c) {
+      this.cardId.set(c.id);
+      this.accountId.set(c.accountId);
+      if (p.parts && p.parts > 1) this.parts.set(Math.min(12, Math.round(p.parts)));
+    }
+    if (p.date) this.date.set(p.date);
   }
 
   setType(t: TxType): void {
@@ -117,7 +135,10 @@ export class TransactionFormModal implements OnInit {
     this.type.set(t);
     const cat = this.category();
     if (cat && cat.type !== t) this.categoryId.set(null);
-    if (t === 'income') this.cardId.set(null);
+    if (t === 'income') {
+      this.cardId.set(null);
+      this.parts.set(1);
+    }
     this.ui.tap();
   }
 
@@ -154,19 +175,20 @@ export class TransactionFormModal implements OnInit {
       this.cardId.set(c?.id ?? null);
       if (c) this.accountId.set(c.accountId);
     } else {
+      // parcelas só existem no cartão
       this.cardId.set(null);
+      this.parts.set(1);
       this.accountId.set(id);
     }
   }
 
   async pickParts(): Promise<void> {
-    const opts = Array.from({ length: 12 }, (_, i) => {
-      const n = i + 1;
-      const each = this.amount() / n;
-      return { id: String(n), label: n === 1 ? 'À vista' : `${n}x`, subtitle: this.store.hidden() || !this.amount() ? undefined : `${n}x de R$ ${each.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` };
-    });
-    const id = await openPicker(this.modalCtrl, { title: 'Parcelas', selected: String(this.parts()), options: opts });
-    if (id) this.parts.set(Number(id));
+    const r = await pickInstallments(this.modalCtrl, this.store, this.ui, { amount: this.amount(), parts: this.parts(), cardId: this.cardId() });
+    if (!r) return;
+    const c = this.store.card(r.cardId);
+    this.cardId.set(r.cardId);
+    if (c) this.accountId.set(c.accountId);
+    this.parts.set(r.parts);
   }
 
   onDate(value: string | string[] | null | undefined): void {
@@ -221,12 +243,47 @@ export class TransactionFormModal implements OnInit {
   }
 }
 
+/**
+ * Em quantas vezes. Parcelas só existem no cartão de crédito: sem cartão escolhido, pergunta antes em qual cartão.
+ * Devolve null se a pessoa cancelar.
+ */
+export async function pickInstallments(
+  modalCtrl: ModalController,
+  store: StoreService,
+  ui: UiService,
+  current: { amount: number; parts: number; cardId?: string | null },
+): Promise<{ cardId: string; parts: number } | null> {
+  let cardId = current.cardId && store.card(current.cardId) ? current.cardId : null;
+  if (!cardId) {
+    const cards = store.cards();
+    if (!cards.length) {
+      void ui.toast({ title: 'Nenhum cartão cadastrado', message: 'Compras parceladas vão para a fatura de um cartão. Cadastre o seu na aba Cartões.', tone: 'warning' });
+      return null;
+    }
+    cardId = await openPicker(modalCtrl, {
+      title: 'Parcelado em qual cartão?',
+      options: cards.map((c) => ({ id: c.id, label: c.name, subtitle: c.bank, icon: 'card-outline', color: 'moradia' })),
+    });
+    if (!cardId) return null;
+  }
+  const show = !store.hidden() && current.amount > 0;
+  const id = await openPicker(modalCtrl, {
+    title: 'Parcelas',
+    selected: String(current.parts),
+    options: Array.from({ length: 12 }, (_, i) => {
+      const n = i + 1;
+      return { id: String(n), label: n === 1 ? 'À vista' : `${n}x`, subtitle: show ? `${n}x de ${money(current.amount / n)}` : undefined };
+    }),
+  });
+  return id ? { cardId, parts: Number(id) } : null;
+}
+
 /** Abre o modal de transação e mostra o toast de confirmação */
 export async function openTransactionForm(
   modalCtrl: ModalController,
   ui: UiService,
   store: StoreService,
-  props: { txId?: string; presetType?: TxType; presetCategoryId?: string; presetCardId?: string } = {},
+  props: { txId?: string; presetType?: TxType; presetCategoryId?: string; presetCardId?: string; preset?: TxPreset } = {},
 ): Promise<TxFormResult | null> {
   const m = await modalCtrl.create({
     component: TransactionFormModal,
@@ -240,7 +297,10 @@ export async function openTransactionForm(
   if (role !== 'save' || !data) return null;
   const t = data.tx;
   const kind = t.type === 'income' ? 'Receita' : 'Despesa';
-  const value = store.hidden() ? '' : ` · ${t.type === 'income' ? '+' : '−'} R$ ${t.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+  // compra parcelada: o aviso mostra o total da compra, não só a 1ª parcela
+  const group = t.installment?.group;
+  const total = group ? store.transactions().filter((x) => x.installment?.group === group).reduce((s, x) => s + x.amount, 0) : t.amount;
+  const value = store.hidden() ? '' : ` · ${t.type === 'income' ? '+' : '−'} ${money(total)}`;
   if (data.mode === 'create') {
     const parts = t.installment ? ` · ${t.installment.total}x no cartão` : '';
     await ui.toast({

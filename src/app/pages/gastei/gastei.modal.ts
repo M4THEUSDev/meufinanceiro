@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, inject, signal } from '@angular/core';
 import { IonContent, IonIcon, ModalController } from '@ionic/angular/standalone';
 import { Transaction, TxType } from '../../core/models/models';
 import { InboxService } from '../../core/services/inbox.service';
 import { StoreService } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
-import { startOfDay } from '../../core/utils/format';
+import { money, startOfDay } from '../../core/utils/format';
 import { CoinHeroComponent } from '../../shared/components/coin-hero.component';
 import { openPicker } from '../../shared/components/picker.modal';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
-import { openTransactionForm } from '../transactions/transaction-form.modal';
+import { TxPreset, openTransactionForm, pickInstallments } from '../transactions/transaction-form.modal';
 
 type Draft = Omit<Transaction, 'id' | 'createdAt'>;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'] as const;
@@ -36,7 +36,7 @@ type Key = (typeof KEYS)[number];
           <div class="ok">
             <span class="check"><ion-icon name="checkmark"></ion-icon></span>
             <h2>Registrado</h2>
-            <p class="num">{{ t.type === 'income' ? '+' : '−' }} {{ t.amount | money }} · {{ t.description }}</p>
+            <p class="num">{{ t.type === 'income' ? '+' : '−' }} {{ doneAmount() | money }} · {{ t.description }}</p>
             <p class="sub">{{ doneMeta() }}</p>
             <div class="ok-actions">
               <button class="mf-reset ghost" type="button" (click)="undo()">Desfazer</button>
@@ -73,7 +73,10 @@ type Key = (typeof KEYS)[number];
             <div class="more">
               <button class="mf-reset chip strong" type="button" (click)="pickTarget()"><ion-icon name="card-outline"></ion-icon>{{ targetLabel() }}</button>
               <button class="mf-reset chip strong" type="button" (click)="pickDate()"><ion-icon name="calendar-outline"></ion-icon>{{ dateLabel() }}</button>
-              <button class="mf-reset chip strong" type="button" (click)="fullForm()"><ion-icon name="create-outline"></ion-icon>Parcelas e notas</button>
+              @if (type() === 'expense') {
+                <button class="mf-reset chip strong" type="button" (click)="pickParts()"><ion-icon name="layers-outline"></ion-icon>{{ partsLabel() }}</button>
+              }
+              <button class="mf-reset chip strong" type="button" (click)="fullForm()"><ion-icon name="create-outline"></ion-icon>Mais opções</button>
             </div>
           }
 
@@ -85,7 +88,7 @@ type Key = (typeof KEYS)[number];
             }
           </div>
 
-          <button class="mf-reset go" type="button" [disabled]="!cents()" (click)="save()">{{ type() === 'income' ? 'Lançar entrada' : 'Lançar' }}</button>
+          <button class="mf-reset go" type="button" [disabled]="!cents()" (click)="save()">{{ type() === 'income' ? 'Lançar entrada' : installments() > 1 ? 'Lançar em ' + installments() + 'x' : 'Lançar' }}</button>
         }
       </div>
     </ion-content>
@@ -150,7 +153,10 @@ type Key = (typeof KEYS)[number];
   `,
 })
 export class GasteiModal implements OnDestroy {
-  private readonly modal = inject(ModalController);
+  // não pode se chamar "modal": o Ionic usa esse nome para entregar ao componente a própria folha aberta
+  // e sobrescreve o campo (aí abrir outra janela daqui quebrava com "create is not a function")
+  private readonly modalCtrl = inject(ModalController);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly store = inject(StoreService);
   private readonly inbox = inject(InboxService);
   private readonly ui = inject(UiService);
@@ -161,6 +167,8 @@ export class GasteiModal implements OnDestroy {
   readonly cents = signal(0);
   readonly desc = signal('');
   readonly details = signal(false);
+  /** em quantas vezes no cartão (1 = à vista) */
+  readonly parts = signal(1);
   readonly done = signal<Transaction | null>(null);
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -196,11 +204,25 @@ export class GasteiModal implements OnDestroy {
     return this.store.account(d.accountId)?.name ?? 'Conta';
   });
   readonly dateLabel = computed(() => this.dayLabel(this.draft()?.date));
+  /** parcelas valem só para saída no cartão */
+  readonly installments = computed(() => (this.type() === 'expense' && this.draft()?.cardId ? this.parts() : 1));
+  readonly partsLabel = computed(() => {
+    const n = this.installments();
+    if (n <= 1) return 'Parcelar';
+    return this.amount() && !this.store.hidden() ? `${n}x de ${money(this.amount() / n)}` : `${n}x`;
+  });
+  /** na compra parcelada, a confirmação mostra o total da compra */
+  readonly doneAmount = computed(() => {
+    const t = this.done();
+    return t?.installment ? this.amount() : (t?.amount ?? 0);
+  });
   readonly doneMeta = computed(() => {
     const t = this.done();
     if (!t) return '';
     const where = t.cardId ? this.store.card(t.cardId)?.name : this.store.account(t.accountId)?.name;
-    return [this.store.category(t.categoryId)?.name, where, this.dayLabel(t.date)].filter(Boolean).join(' · ');
+    const n = t.installment?.total ?? 1;
+    const parts = n > 1 ? (this.store.hidden() ? `${n}x` : `${n}x de ${money(this.amount() / n)}`) : null;
+    return [parts, this.store.category(t.categoryId)?.name, where, this.dayLabel(t.date)].filter(Boolean).join(' · ');
   });
 
   /** descrições mais usadas nos últimos 90 dias, com o último valor */
@@ -248,6 +270,7 @@ export class GasteiModal implements OnDestroy {
     if (t === this.type()) return;
     this.type.set(t);
     this.catOverride.set(null);
+    this.parts.set(1);
   }
 
   onDesc(v: string): void {
@@ -262,7 +285,7 @@ export class GasteiModal implements OnDestroy {
   }
 
   async pickCategory(): Promise<void> {
-    const id = await openPicker(this.modal, {
+    const id = await openPicker(this.modalCtrl, {
       title: 'Categoria',
       selected: this.draft()?.categoryId,
       searchable: true,
@@ -275,7 +298,7 @@ export class GasteiModal implements OnDestroy {
     const d = this.draft();
     const cards = this.type() === 'expense' ? this.store.cards().map((c) => ({ id: `card:${c.id}`, label: c.name, subtitle: c.bank, icon: 'card-outline', color: 'moradia', group: 'Cartões' })) : [];
     const accounts = this.store.activeAccounts().map((a) => ({ id: `account:${a.id}`, label: a.name, icon: 'wallet-outline', color: 'salario', group: 'Contas' }));
-    const id = await openPicker(this.modal, {
+    const id = await openPicker(this.modalCtrl, {
       title: this.type() === 'expense' ? 'Pagou com' : 'Entrou em',
       selected: d?.cardId ? `card:${d.cardId}` : d ? `account:${d.accountId}` : null,
       options: [...cards, ...accounts],
@@ -285,7 +308,19 @@ export class GasteiModal implements OnDestroy {
     if (kind === 'card') {
       const c = this.store.card(ref);
       if (c) this.targetOverride.set({ accountId: c.accountId, cardId: c.id });
-    } else this.targetOverride.set({ accountId: ref });
+    } else {
+      // parcelas só existem no cartão
+      this.targetOverride.set({ accountId: ref });
+      this.parts.set(1);
+    }
+  }
+
+  async pickParts(): Promise<void> {
+    const r = await pickInstallments(this.modalCtrl, this.store, this.ui, { amount: this.amount(), parts: this.parts(), cardId: this.draft()?.cardId });
+    if (!r) return;
+    const c = this.store.card(r.cardId);
+    if (c) this.targetOverride.set({ accountId: c.accountId, cardId: c.id });
+    this.parts.set(r.parts);
   }
 
   async pickDate(): Promise<void> {
@@ -295,7 +330,7 @@ export class GasteiModal implements OnDestroy {
       const label = i === 0 ? 'Hoje' : i === 1 ? 'Ontem' : day.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
       return { id: day.toISOString(), label: label.charAt(0).toUpperCase() + label.slice(1) };
     });
-    const id = await openPicker(this.modal, { title: 'Quando', options: opts });
+    const id = await openPicker(this.modalCtrl, { title: 'Quando', options: opts });
     if (!id) return;
     this.dateOverride.set(startOfDay(new Date(id)).getTime() === startOfDay(now).getTime() ? now.toISOString() : id);
   }
@@ -304,17 +339,19 @@ export class GasteiModal implements OnDestroy {
     const d = this.draft();
     if (!d || !this.cents()) return;
     this.ui.tap();
-    const tx = this.store.addTransaction(d);
+    const n = this.installments();
+    const tx = n > 1 ? this.store.addInstallments(d, n)[0] : this.store.addTransaction(d);
     this.done.set(tx);
     navigator.vibrate?.(18);
     clearTimeout(this.closeTimer);
-    this.closeTimer = setTimeout(() => void this.modal.dismiss(tx, 'save'), 3200);
+    this.closeTimer = setTimeout(() => void this.dismissSelf(tx, 'save'), 3200);
   }
 
   undo(): void {
     const t = this.done();
     clearTimeout(this.closeTimer);
-    if (t) this.store.deleteTransaction(t.id);
+    if (t?.installment) this.store.deleteInstallmentGroup(t.installment.group);
+    else if (t) this.store.deleteTransaction(t.id);
     this.done.set(null);
   }
 
@@ -326,16 +363,35 @@ export class GasteiModal implements OnDestroy {
     this.catOverride.set(null);
     this.targetOverride.set(null);
     this.dateOverride.set(null);
+    this.parts.set(1);
   }
 
+  /** abre o formulário completo (observação, repetir todo mês...) com o que já foi digitado aqui */
   async fullForm(): Promise<void> {
-    await this.modal.dismiss(null, 'cancel');
-    await openTransactionForm(this.modal, this.ui, this.store, { presetType: this.type() });
+    const d = this.draft();
+    const preset: TxPreset = {
+      type: this.type(),
+      amount: this.amount(),
+      description: this.desc().trim() ? d?.description : undefined,
+      categoryId: d?.categoryId,
+      accountId: d?.accountId,
+      cardId: d?.cardId,
+      date: d?.date,
+      parts: this.installments(),
+    };
+    await this.dismissSelf(null, 'cancel');
+    await openTransactionForm(this.modalCtrl, this.ui, this.store, { preset });
   }
 
   close(): void {
     clearTimeout(this.closeTimer);
-    void this.modal.dismiss(this.done(), this.done() ? 'save' : 'cancel');
+    void this.dismissSelf(this.done(), this.done() ? 'save' : 'cancel');
+  }
+
+  /** fecha esta folha (e não a que estiver aberta por cima dela) */
+  private dismissSelf(data: Transaction | null, role: string): Promise<boolean> {
+    const sheet = this.host.nativeElement.closest('ion-modal');
+    return sheet ? sheet.dismiss(data, role) : this.modalCtrl.dismiss(data, role);
   }
 
   private dayLabel(iso: string | undefined): string {
