@@ -91,9 +91,70 @@ export function parseDate(raw: string): string | null {
   return Number.isNaN(dt.getTime()) || dt.getMonth() !== m - 1 ? null : dt.toISOString();
 }
 
-/** remove prefixos genéricos dos bancos ("Compra no débito - iFood" → "iFood") */
-export function tidyDescription(s: string): string {
-  return clean(s.replace(/^(compra no (d[eé]bito|cr[eé]dito)( via nupay)?|pagamento efetuado|compra cartao|compra com cart[aã]o|compra)\s*[-–:]\s*/i, '')) || clean(s);
+// ---------------- Descrição das linhas ----------------
+
+const CONNECTORS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'no', 'na', 'nos', 'nas']);
+const DOC_CNPJ = /^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/;
+/** CPF completo ou com os dígitos escondidos pelo banco (•••.123.456-••) */
+const DOC_CPF = /^[\d•*xX]{3}\.?\d{3}\.?\d{3}-?[\d•*xX]{2}$/;
+
+export interface PixInfo {
+  /** true = enviado por você */
+  out: boolean;
+  /** nome de quem enviou ou recebeu, sem CPF/CNPJ, banco, agência ou conta */
+  name: string;
+  /** tipo do documento da outra parte, quando o banco informa */
+  doc: 'cpf' | 'cnpj' | null;
+}
+
+/** "Transferência enviada pelo Pix - NOME - CPF/CNPJ - BANCO … Agência … Conta …" (formato do Nubank, em OFX e CSV) */
+export function parsePix(description: string): PixInfo | null {
+  const m = description.match(/^transfer[eê]ncia\s+(enviada|recebida)(?:\s+pelo\s+pix)?\s+-\s+(.+)$/i);
+  if (!m) return null;
+  const parts = m[2].split(/\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+  const at = parts.findIndex((x, i) => i > 0 && (DOC_CNPJ.test(x) || DOC_CPF.test(x)));
+  const name = (at > 0 ? parts.slice(0, at).join(' - ') : (parts[0] ?? ''))
+    .replace(/\s*\(transfer[^)]*\)\s*$/i, '') // "(Transferência enviada)" colado ao nome
+    .replace(/\s+de responsabilidade limitada$/i, '') // fundos (FIDC): o nome legal é enorme
+    .replace(/^\d{2}[. ]?\d{3}[. ]?\d{3}\s+(?=\p{L})/u, '') // MEI: "12.345.678 FULANO" → "FULANO"
+    .trim();
+  if (!name) return null;
+  const doc = at > 0 ? (DOC_CNPJ.test(parts[at]) ? 'cnpj' : 'cpf') : null;
+  return { out: /enviada/i.test(m[1]), name, doc };
+}
+
+/** nome que o banco manda em MAIÚSCULAS vira nome próprio; siglas de até 2 letras (CK, P J) ficam como estão */
+function titleCase(s: string): string {
+  const letters = s.replace(/[^\p{L}]/gu, '');
+  if (!letters || letters !== letters.toUpperCase()) return s;
+  return s
+    .split(' ')
+    .map((w, i) => {
+      const lw = w.toLowerCase();
+      if (i > 0 && CONNECTORS.has(lw)) return lw;
+      if (w.replace(/[^\p{L}]/gu, '').length <= 2) return w;
+      return lw.replace(/\p{L}/u, (c) => c.toUpperCase());
+    })
+    .join(' ');
+}
+
+/** a descrição do lançamento aceita até 80 caracteres */
+const fit = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/**
+ * Descrição curta para exibir: tira prefixos genéricos dos bancos ("Compra no débito - iFood" → "iFood"),
+ * resume o Pix ("Pix para Fulano", sem CPF/CNPJ, banco, agência e conta) e arruma nomes em MAIÚSCULAS.
+ * Com o nome do perfil, o Pix do seu próprio CNPJ ganha "(PJ)".
+ */
+export function tidyDescription(s: string, userName?: string): string {
+  if (PIX_CREDITO_RE.test(norm(s))) return 'Valor adicionado por cartão';
+  const pix = parsePix(s);
+  if (pix) {
+    const pj = pix.doc === 'cnpj' && isOwnName(pix.name, userName) ? ' (PJ)' : ''; // vindo ou indo para o seu CNPJ
+    return fit(`${pix.out ? 'Pix para' : 'Pix de'} ${titleCase(pix.name)}${pj}`);
+  }
+  const t = clean(s.replace(/^(compra no (d[eé]bito|cr[eé]dito)( via nupay)?|pagamento efetuado|compra cartao|compra com cart[aã]o|compra)\s*[-–:]\s*/i, '')) || clean(s);
+  return fit(titleCase(t));
 }
 
 function tag(block: string, name: string): string {
@@ -221,7 +282,7 @@ export function parseStatement(text: string, fileName = ''): ParsedStatement {
 // ---------------- Categorização ----------------
 
 export const RULES: [RegExp, string][] = [
-  [/uber|99 ?(pop|app|taxi)?\b|cabify|posto|shell|ipiranga|petrobras|combust|estaciona|sem parar|veloe|conectcar|metro|bilhete|onibus|passagem urbana/, 'c_transporte'],
+  [/uber|\b99 ?(pop|app|taxi|tecnologia)\b|cabify|posto|shell|ipiranga|petrobras|combust|estaciona|sem parar|veloe|conectcar|metro|bilhete|onibus|passagem urbana/, 'c_transporte'],
   [/ifood|rappi|restaurante|lanchonete|padaria|mercado|supermerc|carrefour|assai|atacad|pao de acucar|extra |hortifruti|acougue|burger|mc ?donald|bk |starbucks|cafe|pizza|sushi|zé delivery|ze delivery|daki|feira|shawarma|esfiha|kebab|lanche|hamburg|acai|almoco|jantar|marmita|salgado|pastel|churrasc|espetinho|sorvete|doceria|cafeteria|delivery/, 'c_alimentacao'],
   [/netflix|spotify|amazon prime|prime video|disney|hbo|max\.com|globoplay|youtube|apple\.com|icloud|google (one|storage)|deezer|paramount|crunchyroll|chatgpt|openai/, 'c_assinaturas'],
   [/drogasil|droga raia|raia|drogaria|farmacia|pague menos|hospital|clinica|laborat|unimed|amil|sulamerica|hapvida|odonto|dentista|smart ?fit|academia|bluefit/, 'c_saude'],
@@ -229,7 +290,7 @@ export const RULES: [RegExp, string][] = [
   [/aluguel|condominio|iptu|enel|light|cemig|copel|sabesp|cedae|comgas|energia|agua e esgoto|internet|vivo|claro|tim |oi fibra|net servicos/, 'c_moradia'],
   [/cinema|kinoplex|cinemark|ingresso|show|teatro|steam|playstation|xbox|nintendo|bar |balada|viagem|hotel|airbnb|booking|decolar|latam|gol linhas|azul linhas/, 'c_lazer'],
   [/amazon|mercado ?livre|mercadolivre|shopee|aliexpress|shein|magalu|magazine|americanas|casas bahia|renner|riachuelo|c&a|zara|leroy|kalunga|centauro|netshoes/, 'c_compras'],
-  [/emprestimo|financiamento|parcela credito|consignado|juros|iof|tarifa|anuidade/, 'c_dividas'],
+  [/emprestimo|financiamento|parcela credito|consignado|juros|iof|tarifa|anuidade|direitos creditorios|fidc/, 'c_dividas'],
   [/petz|cobasi|veterin|pet ?shop/, 'c_pets'],
 ];
 
@@ -241,7 +302,13 @@ export const INCOME_RULES: [RegExp, string][] = [
 ];
 
 /** movimentações que normalmente são transferências entre contas próprias (não devem contar como gasto/ganho) */
-export const TRANSFER_RE = /pagamento de fatura|pagamento fatura|pgto fatura|fatura (do )?cart|pagamento recebido|aplicacao|resgate|rdb|caixinha|transferencia entre contas|mesma titularidade|guardado|investimento|tesouro direto/;
+const FATURA_RE = /pagamento de fatura|pagamento fatura|pgto fatura|fatura (do )?cart|pagamento recebido/;
+const APLICACAO_RE = /aplicacao|resgate|rdb|caixinha|transferencia entre contas|mesma titularidade|guardado|investimento|tesouro direto/;
+export const TRANSFER_RE = new RegExp(`${FATURA_RE.source}|${APLICACAO_RE.source}`);
+/** Pix para fundo de direitos creditórios (FIDC) é pagamento de dívida, não aplicação sua */
+const FIDC_RE = /direitos creditorios|fidc/;
+/** Pix no crédito (Nubank): a conta recebe o valor do cartão e logo envia o mesmo valor; o gasto fica na fatura do cartão */
+const PIX_CREDITO_RE = /valor adicionado (na conta por cartao de credito|para pix no credito)/;
 
 export function guessCategory(description: string, amount: number, valid: Set<string>, learned: Map<string, string>): string | null {
   const d = norm(description);
@@ -264,5 +331,39 @@ export function learnKey(description: string): string {
 }
 
 export function isLikelyTransfer(description: string): boolean {
-  return TRANSFER_RE.test(norm(description));
+  const d = norm(description);
+  return FATURA_RE.test(d) || (APLICACAO_RE.test(d) && !FIDC_RE.test(d));
+}
+
+const nameWords = (s: string) => norm(s).split(/[^a-z]+/).filter((w) => w.length > 2 && !CONNECTORS.has(w));
+
+/** o nome que aparece no extrato é o seu? (todas as palavras do nome do perfil aparecem nele) */
+export function isOwnName(name: string, userName?: string): boolean {
+  const mine = nameWords(userName ?? '');
+  if (!mine.length) return false;
+  const theirs = new Set(nameWords(name));
+  return mine.every((w) => theirs.has(w));
+}
+
+/**
+ * Por que a linha provavelmente não é gasto nem ganho (vem desmarcada na importação); null = lançamento normal.
+ * - Pix no crédito: a linha "valor adicionado" e o Pix de volta (mesmo código com sufixo :reversal) se anulam na conta;
+ * - Pix entre suas contas (CPF ou sem documento; Pix vindo do seu CNPJ conta como receita);
+ * - pagamento de fatura, aplicações e resgates.
+ */
+export function transferReason(
+  l: StatementLine,
+  opts: { userName?: string; byId?: ReadonlyMap<string, StatementLine> } = {},
+): string | null {
+  const d = norm(l.description);
+  if (PIX_CREDITO_RE.test(d)) return 'Pix no crédito';
+  if (l.importId.endsWith(':reversal')) {
+    const base = opts.byId?.get(l.importId.slice(0, -':reversal'.length));
+    if (base && PIX_CREDITO_RE.test(norm(base.description))) return 'Pix no crédito';
+  }
+  const pix = parsePix(l.description);
+  if (pix && pix.doc !== 'cnpj' && isOwnName(pix.name, opts.userName)) return 'entre suas contas';
+  if (FATURA_RE.test(d)) return 'pagamento de fatura';
+  if (isLikelyTransfer(l.description)) return 'aplicação ou resgate';
+  return null;
 }

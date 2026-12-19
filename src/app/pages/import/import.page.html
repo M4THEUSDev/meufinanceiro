@@ -39,7 +39,7 @@
         <div class="mf-card how t-footnote c-secondary">
           <p><ion-icon name="sparkles-outline"></ion-icon>Categoriza automaticamente e aprende com as categorias que você já usa.</p>
           <p><ion-icon name="checkmark-done-outline"></ion-icon>Lançamentos já importados são ignorados — pode importar o mesmo extrato de novo sem duplicar.</p>
-          <p><ion-icon name="swap-vertical-outline"></ion-icon>Pagamentos de fatura, aplicações e resgates vêm desmarcados para não contar em dobro.</p>
+          <p><ion-icon name="swap-vertical-outline"></ion-icon>Pagamentos de fatura, aplicações, resgates, Pix entre as suas contas e Pix no crédito vêm desmarcados para não contar em dobro.</p>
         </div>
       </div>
     </div>
@@ -89,7 +89,7 @@
                 <span class="t-caption1 c-secondary ellipsis">
                   {{ date(r.date) }} · {{ cat(r.categoryId)?.name ?? 'Sem categoria' }}
                   @if (r.duplicate) { · <b class="c-tertiary">já importado</b> }
-                  @else if (r.transfer) { · <b class="c-warning">possível transferência</b> }
+                  @else if (r.reason) { · <b class="c-warning">{{ r.reason }}</b> }
                 </span>
               </span>
               <span class="t-footnote-sb nowrap" [class.c-success]="r.amount > 0" [class.c-danger]="r.amount < 0">{{ fmt(r.amount) }}</span>

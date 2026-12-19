@@ -8,7 +8,7 @@ import { StoreService, defaultFilters } from '../../core/services/store.service'
 import { UiService } from '../../core/services/ui.service';
 import { HIDDEN_MASK, money, round2, shortDate } from '../../core/utils/format';
 import {
-  BANKS, ParsedStatement, decodeStatement, guessCategory, isLikelyTransfer, learnKey, parseStatement, tidyDescription,
+  BANKS, ParsedStatement, decodeStatement, guessCategory, learnKey, parseStatement, tidyDescription, transferReason,
 } from '../../core/utils/statement';
 import { CategoryIconComponent } from '../../shared/components/category-icon.component';
 import { openPicker } from '../../shared/components/picker.modal';
@@ -21,7 +21,8 @@ interface Row {
   categoryId: string | null;
   selected: boolean;
   duplicate: boolean;
-  transfer: boolean;
+  /** por que provavelmente não é gasto nem ganho (vem desmarcada); null = lançamento normal */
+  reason: string | null;
 }
 
 /** Importar extrato (OFX / CSV) — tudo processado no próprio aparelho */
@@ -116,18 +117,22 @@ export class ImportPage {
     const learned = new Map<string, string>();
     for (const t of [...this.store.transactions()].reverse()) learned.set(`${t.type === 'expense' ? 'e' : 'i'}:${learnKey(t.description)}`, t.categoryId);
     const valid = new Set(this.store.categories().map((c) => c.id));
+    const byId = new Map(p.lines.map((x) => [x.importId, x] as const));
+    const userName = this.store.settings().userName;
     this.rows.set(
       p.lines.map((l) => {
         const duplicate = this.store.hasImportId(l.importId);
-        const transfer = isLikelyTransfer(l.description) || (p.isCard && l.amount > 0);
+        const reason = transferReason(l, { userName, byId }) ?? (p.isCard && l.amount > 0 ? 'pagamento ou estorno' : null);
         const fallback = l.amount < 0 ? (valid.has('c_outros_d') ? 'c_outros_d' : null) : (valid.has('c_outros_r') ? 'c_outros_r' : null);
+        const description = tidyDescription(l.description, userName);
         return {
           ...l,
-          description: tidyDescription(l.description),
-          categoryId: guessCategory(l.description, l.amount, valid, learned) ?? fallback,
+          description,
+          // a categoria sai do nome já limpo: números de CPF, CNPJ, agência e conta não entram na busca
+          categoryId: guessCategory(description, l.amount, valid, learned) ?? fallback,
           duplicate,
-          transfer,
-          selected: !duplicate && !transfer,
+          reason,
+          selected: !duplicate && !reason,
         };
       }),
     );
@@ -139,7 +144,7 @@ export class ImportPage {
   }
 
   toggleAll(on: boolean): void {
-    this.rows.update((list) => list.map((x) => (x.duplicate ? x : { ...x, selected: on ? x.selected || !x.transfer : false })));
+    this.rows.update((list) => list.map((x) => (x.duplicate ? x : { ...x, selected: on ? x.selected || !x.reason : false })));
   }
 
   async pickCategory(r: Row, ev: Event): Promise<void> {
