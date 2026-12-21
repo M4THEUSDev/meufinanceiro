@@ -15,7 +15,7 @@
         <div class="hero">
           <span class="hi"><ion-icon name="cloud-upload-outline"></ion-icon></span>
           <h1 class="t-title2">Traga seus lançamentos do banco</h1>
-          <p class="t-subhead c-secondary">Exporte o extrato no app ou site do seu banco e escolha o arquivo aqui. Tudo é lido no seu iPhone — nada é enviado para fora.</p>
+          <p class="t-subhead c-secondary">Exporte o extrato ou a fatura no app ou site do seu banco e escolha o arquivo aqui. Tudo é lido no seu iPhone — nada é enviado para fora.</p>
           <ion-button expand="block" (click)="pick()" [disabled]="busy()">
             @if (busy()) { <ion-spinner name="crescent"></ion-spinner> } @else { <ion-icon slot="start" name="document-outline"></ion-icon>Escolher arquivo (OFX ou CSV) }
           </ion-button>
@@ -39,7 +39,10 @@
         <div class="mf-card how t-footnote c-secondary">
           <p><ion-icon name="sparkles-outline"></ion-icon>Categoriza automaticamente e aprende com as categorias que você já usa.</p>
           <p><ion-icon name="checkmark-done-outline"></ion-icon>Lançamentos já importados são ignorados — pode importar o mesmo extrato de novo sem duplicar.</p>
+          <p><ion-icon name="link-outline"></ion-icon>Se você já tinha lançado a compra à mão, o app só confirma o lançamento (e usa a data do banco), sem duplicar.</p>
           <p><ion-icon name="swap-vertical-outline"></ion-icon>Pagamentos de fatura, aplicações, resgates, Pix entre as suas contas e Pix no crédito vêm desmarcados para não contar em dobro.</p>
+          <p><ion-icon name="card-outline"></ion-icon>Fatura do cartão: com o valor que falta pagar, o app separa o que já foi pago do que está em aberto e confere se a fatura bate com a do banco.</p>
+          <p><ion-icon name="calendar-outline"></ion-icon>Compras parceladas (“Parcela 2/5”) criam as parcelas seguintes nas próximas faturas.</p>
         </div>
       </div>
     </div>
@@ -48,7 +51,7 @@
       <div class="pad">
         <div class="mf-card summary">
           <div class="file"><ion-icon name="document-text-outline"></ion-icon><span class="t-subhead-sb ellipsis">{{ fileName() }}</span></div>
-          <p class="t-footnote c-secondary">{{ parsed()!.bankName ?? 'Banco não identificado' }}{{ parsed()!.isCard ? ' · cartão de crédito' : '' }} · {{ rows().length }} lançamentos · {{ period() }}</p>
+          <p class="t-footnote c-secondary">{{ parsed()!.bankName ?? 'Banco não identificado' }}{{ parsed()!.isCard ? ' · fatura do cartão' : '' }} · {{ rows().length }} lançamentos · {{ period() }}</p>
           <div class="kv">
             <div><span class="t-caption1 c-secondary">Entradas</span><span class="t-footnote-sb c-success">{{ plain(totals().inc) }}</span></div>
             <div><span class="t-caption1 c-secondary">Saídas</span><span class="t-footnote-sb c-danger">{{ plain(totals().exp) }}</span></div>
@@ -66,8 +69,58 @@
             <ion-icon class="chev" name="chevron-forward"></ion-icon>
           </button>
         </div>
+        @if (!target() && parsed()!.isCard) { <p class="note t-footnote c-secondary">Escolha o cartão desta fatura. O app lembra a escolha nas próximas vezes.</p> }
         @if (dupCount()) { <p class="note t-footnote c-secondary">{{ dupCount() }} {{ dupCount() === 1 ? 'lançamento já está' : 'lançamentos já estão' }} no app e {{ dupCount() === 1 ? 'será ignorado' : 'serão ignorados' }}.</p> }
       </div>
+
+      @if (recon(); as r) {
+        <div class="pad">
+          <div class="mf-card recon" [class.ok]="r.ok">
+            <div class="head">
+              <ion-icon [name]="r.ok ? 'checkmark-circle' : 'alert-circle'"></ion-icon>
+              <span class="t-subhead-sb">{{ r.ok ? 'Bate com a fatura do banco' : 'Ainda não bate com o banco' }}</span>
+            </div>
+            <div class="kv">
+              <div><span class="t-caption1 c-secondary">Fatura aberta no banco</span><span class="t-footnote-sb">{{ plain(r.bank) }}</span></div>
+              <div><span class="t-caption1 c-secondary">No app, depois de importar</span><span class="t-footnote-sb" [class.c-success]="r.ok" [class.c-warning]="!r.ok">{{ plain(r.app) }}</span></div>
+            </div>
+            @if (r.hint) { <p class="t-footnote c-secondary">{{ r.hint }}</p> }
+          </div>
+        </div>
+      }
+
+      @if (bankOpen() !== null) {
+        <div class="pad">
+          <div class="mf-group elevated wrap">
+            <div class="mf-row">
+              <span class="lead" style="--lead: var(--ion-color-success)"><ion-icon name="checkmark-done-outline"></ion-icon></span>
+              <span class="label grow">Marcar compras já pagas<span class="sub">O banco diz que faltam {{ plain(bankOpen()!) }} na fatura: as compras mais antigas já foram pagas e saem da fatura aberta.</span></span>
+              <ion-toggle [checked]="markPaid()" (ionChange)="markPaid.set($any($event).detail.checked)" aria-label="Marcar compras já pagas"></ion-toggle>
+            </div>
+            @if (balanceNote(); as note) {
+              <div class="mf-row">
+                <span class="lead" style="--lead: var(--ion-color-primary)"><ion-icon name="wallet-outline"></ion-icon></span>
+                <span class="label grow">Manter o saldo de {{ account()?.name }}<span class="sub">{{ note }}</span></span>
+                <ion-toggle [checked]="keepBalance()" (ionChange)="keepBalance.set($any($event).detail.checked)" aria-label="Manter o saldo da conta"></ion-toggle>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (plan(); as pl) {
+        @if (pl.stats.created || pl.stats.linked || pl.stats.ahead || pl.stats.settled) {
+          <div class="pad">
+            <p class="mf-label">Ao importar</p>
+            <div class="mf-card how t-footnote c-secondary">
+              @if (pl.stats.created) { <p><ion-icon name="add-circle-outline"></ion-icon>{{ pl.stats.created }} {{ pl.stats.created === 1 ? 'lançamento novo' : 'lançamentos novos' }}</p> }
+              @if (pl.stats.linked) { <p><ion-icon name="link-outline"></ion-icon>{{ pl.stats.linked }} {{ pl.stats.linked === 1 ? 'confirma um lançamento seu' : 'confirmam lançamentos seus' }}, sem duplicar</p> }
+              @if (pl.stats.ahead) { <p><ion-icon name="calendar-outline"></ion-icon>{{ pl.stats.ahead }} {{ pl.stats.ahead === 1 ? 'parcela futura entra' : 'parcelas futuras entram' }} nas próximas faturas ({{ plain(pl.stats.aheadAmount) }})</p> }
+              @if (pl.stats.settled) { <p><ion-icon name="checkmark-done-outline"></ion-icon>{{ pl.stats.settled }} {{ pl.stats.settled === 1 ? 'compra já paga sai' : 'compras já pagas saem' }} da fatura aberta ({{ plain(pl.stats.settledAmount) }})</p> }
+            </div>
+          </div>
+        }
+      }
 
       <div class="pad">
         <div class="list-head">
@@ -78,21 +131,22 @@
           </span>
         </div>
         <div class="mf-list">
-          @for (r of rows(); track r.importId) {
-            <div class="line" [class.off]="!r.selected || r.duplicate" (click)="toggle(r)">
-              <span class="check" [class.on]="r.selected && !r.duplicate"><ion-icon name="checkmark"></ion-icon></span>
-              <button class="mf-reset ci" type="button" (click)="pickCategory(r, $event)" [attr.aria-label]="'Categoria: ' + (cat(r.categoryId)?.name ?? 'sem categoria')">
-                <mf-category-icon [icon]="cat(r.categoryId)?.icon ?? 'help-circle-outline'" [color]="cat(r.categoryId)?.color ?? 'outros'" [size]="36"></mf-category-icon>
+          @for (l of lines(); track l.row.importId) {
+            <div class="line" [class.off]="!l.row.selected || l.row.duplicate" (click)="toggle(l.row)">
+              <span class="check" [class.on]="l.row.selected && !l.row.duplicate"><ion-icon name="checkmark"></ion-icon></span>
+              <button class="mf-reset ci" type="button" (click)="pickCategory(l.row, $event)" [attr.aria-label]="'Categoria: ' + (cat(l.row.categoryId)?.name ?? 'sem categoria')">
+                <mf-category-icon [icon]="cat(l.row.categoryId)?.icon ?? 'help-circle-outline'" [color]="cat(l.row.categoryId)?.color ?? 'outros'" [size]="36"></mf-category-icon>
               </button>
               <span class="text">
-                <span class="t-subhead-sb ellipsis">{{ r.description }}</span>
-                <span class="t-caption1 c-secondary ellipsis">
-                  {{ date(r.date) }} · {{ cat(r.categoryId)?.name ?? 'Sem categoria' }}
-                  @if (r.duplicate) { · <b class="c-tertiary">já importado</b> }
-                  @else if (r.reason) { · <b class="c-warning">{{ r.reason }}</b> }
-                </span>
+                <span class="t-subhead-sb ellipsis">{{ l.row.description }}</span>
+                <span class="t-caption1 c-secondary ellipsis">{{ date(l.row.date) }} · {{ cat(l.row.categoryId)?.name ?? 'Sem categoria' }}</span>
+                @if (l.tags.length) {
+                  <span class="tags">
+                    @for (t of l.tags; track t.text) { <span class="tag" [class]="t.tone">{{ t.text }}</span> }
+                  </span>
+                }
               </span>
-              <span class="t-footnote-sb nowrap" [class.c-success]="r.amount > 0" [class.c-danger]="r.amount < 0">{{ fmt(r.amount) }}</span>
+              <span class="t-footnote-sb nowrap" [class.c-success]="l.row.amount > 0" [class.c-danger]="l.row.amount < 0">{{ fmt(l.row.amount) }}</span>
             </div>
           }
         </div>
@@ -100,9 +154,7 @@
       </div>
 
       <div class="pad">
-        <ion-button expand="block" (click)="import()" [disabled]="!selected().length">
-          Importar {{ selected().length }} {{ selected().length === 1 ? 'lançamento' : 'lançamentos' }}
-        </ion-button>
+        <ion-button expand="block" (click)="import()" [disabled]="!canImport()">{{ buttonLabel() }}</ion-button>
         <p class="note t-footnote c-secondary center">Depois de importar, confira o saldo da conta em Mais › Minhas contas.</p>
       </div>
     </div>

@@ -1,34 +1,32 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { MfBackDirective } from '../../core/navigation/back';
 import {
-  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, ModalController, NavController,
+  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToggle, IonToolbar, ModalController, NavController,
 } from '@ionic/angular/standalone';
-import { Transaction } from '../../core/models/models';
 import { StoreService, defaultFilters } from '../../core/services/store.service';
 import { UiService } from '../../core/services/ui.service';
-import { HIDDEN_MASK, money, round2, shortDate } from '../../core/utils/format';
-import {
-  BANKS, ParsedStatement, decodeStatement, guessCategory, learnKey, parseStatement, tidyDescription, transferReason,
-} from '../../core/utils/statement';
+import { HIDDEN_MASK, money, round2, shortDate, uid } from '../../core/utils/format';
+import { BANKS, ParsedStatement, decodeStatement, learnKey, parseStatement } from '../../core/utils/statement';
+import { PlanRow, RowInfo, buildRows, openInvoiceAfter, planImport, settleInvoice } from '../../core/utils/statement-import';
 import { CategoryIconComponent } from '../../shared/components/category-icon.component';
 import { openPicker } from '../../shared/components/picker.modal';
 
-interface Row {
-  importId: string;
-  date: string;
-  description: string;
-  amount: number;
-  categoryId: string | null;
-  selected: boolean;
-  duplicate: boolean;
-  /** por que provavelmente não é gasto nem ganho (vem desmarcada); null = lançamento normal */
-  reason: string | null;
+interface Tag {
+  text: string;
+  tone: 'ok' | 'info' | 'warn' | 'mute';
 }
 
-/** Importar extrato (OFX / CSV) — tudo processado no próprio aparelho */
+interface Line {
+  row: PlanRow;
+  tags: Tag[];
+}
+
+const short = (s: string, n = 24) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/** Importar extrato ou fatura (OFX / CSV) — tudo processado no próprio aparelho */
 @Component({
   selector: 'mf-import',
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonSpinner, CategoryIconComponent],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, MfBackDirective, IonButton, IonContent, IonIcon, IonSpinner, IonToggle, CategoryIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './import.page.html',
   styleUrl: './import.page.scss',
@@ -42,11 +40,15 @@ export class ImportPage {
 
   readonly fileName = signal('');
   readonly parsed = signal<ParsedStatement | null>(null);
-  readonly rows = signal<Row[]>([]);
+  readonly rows = signal<PlanRow[]>([]);
   /** destino: "acc:<id>" ou "card:<id>" */
   readonly target = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** fatura: as compras que o banco já recebeu o pagamento saem como pagas */
+  readonly markPaid = signal(true);
+  /** fatura: o saldo da conta que paga o cartão continua o mesmo depois de marcar as compras como pagas */
+  readonly keepBalance = signal(true);
 
   readonly targetLabel = computed(() => {
     const t = this.target();
@@ -55,6 +57,15 @@ export class ImportPage {
     return kind === 'card' ? (this.store.card(id)?.name ?? 'Cartão') : (this.store.account(id)?.name ?? 'Conta');
   });
   readonly isCardTarget = computed(() => this.target()?.startsWith('card:') ?? false);
+  readonly card = computed(() => (this.isCardTarget() ? this.store.card(this.target()!.slice(5)) : undefined));
+  /** conta que recebe os lançamentos: a escolhida ou a que paga o cartão */
+  readonly accountId = computed(() => {
+    const t = this.target();
+    if (!t) return null;
+    return this.isCardTarget() ? (this.card()?.accountId ?? null) : t.slice(4);
+  });
+  readonly account = computed(() => (this.accountId() ? this.store.account(this.accountId()!) : undefined));
+
   readonly selected = computed(() => this.rows().filter((r) => r.selected && !r.duplicate));
   readonly totals = computed(() => {
     let inc = 0;
@@ -68,6 +79,80 @@ export class ImportPage {
   });
   readonly dupCount = computed(() => this.rows().filter((r) => r.duplicate).length);
   readonly uncategorized = computed(() => this.selected().filter((r) => !r.categoryId).length);
+
+  /**
+   * Quanto falta pagar da fatura aberta, segundo o banco. Só vale para fatura que ainda não fechou, lida num cartão:
+   * é o que separa as compras já pagas das que continuam em aberto.
+   */
+  readonly bankOpen = computed(() => {
+    const p = this.parsed();
+    if (!p?.isCard || !this.card() || !p.balance || p.balance.amount >= 0 || !p.periodEnd) return null;
+    const today = new Date();
+    return new Date(p.periodEnd).getTime() >= new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() ? round2(-p.balance.amount) : null;
+  });
+  /** compras da fatura que o banco já recebeu o pagamento */
+  readonly settled = computed(() => {
+    const open = this.bankOpen();
+    return open !== null && this.markPaid() ? settleInvoice(this.rows(), open) : null;
+  });
+
+  /** o que a importação vai fazer, com as linhas conferidas */
+  readonly plan = computed(() => {
+    const accountId = this.accountId();
+    if (!accountId || !this.parsed()) return null;
+    return planImport({
+      rows: this.rows(),
+      fileName: this.fileName(),
+      accountId,
+      card: this.card(),
+      existing: this.store.transactions(),
+      settled: this.settled()?.ids,
+      newId: uid,
+    });
+  });
+
+  /** fatura aberta no banco × a do app depois de importar */
+  readonly recon = computed(() => {
+    const bank = this.bankOpen();
+    const plan = this.plan();
+    const card = this.card();
+    if (bank === null || !plan || !card) return null;
+    const app = openInvoiceAfter(this.store.transactions(), plan, card.id, this.store.cardCutoff(card.id));
+    const diff = round2(app - bank);
+    const ok = Math.abs(diff) <= 0.05;
+    let hint = '';
+    if (!ok && diff > 0) {
+      hint = this.markPaid()
+        ? `No app há ${this.plain(diff)} a mais: lançamentos seus fora do arquivo ou compras antigas deste cartão ainda em aberto.`
+        : `No app há ${this.plain(diff)} a mais. Ligue “Marcar compras já pagas” para tirar da fatura o que o banco já recebeu.`;
+    } else if (!ok) hint = `Faltam ${this.plain(-diff)} no app: confira as linhas desmarcadas e se o arquivo traz todas as compras.`;
+    return { bank, app, ok, hint };
+  });
+
+  /** o saldo da conta que paga o cartão, hoje e depois de marcar as compras como pagas */
+  readonly balanceNote = computed(() => {
+    const plan = this.plan();
+    const acc = this.account();
+    const out = plan?.stats.settledAmount ?? 0;
+    if (!plan || !acc || !out) return null;
+    const now = this.store.balanceOf(acc.id);
+    return this.keepBalance()
+      ? `O saldo de ${acc.name} continua ${this.plain(now)}: o saldo inicial sobe ${this.plain(out)}.`
+      : `O saldo de ${acc.name} cai de ${this.plain(now)} para ${this.plain(round2(now - out))}: as compras já pagas saem da conta.`;
+  });
+
+  readonly lines = computed<Line[]>(() => {
+    const info = this.plan()?.info;
+    return this.rows().map((row) => ({ row, tags: this.tagsOf(row, info?.get(row.importId)) }));
+  });
+
+  readonly buttonLabel = computed(() => {
+    const n = this.selected().length;
+    const updates = this.plan()?.patch.length ?? 0;
+    if (!n && updates) return `Marcar ${updates} ${updates === 1 ? 'compra como paga' : 'compras como pagas'}`;
+    return `Importar ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}`;
+  });
+  readonly canImport = computed(() => this.selected().length > 0 || (this.plan()?.patch.length ?? 0) > 0);
 
   pick(): void {
     this.fileInput()?.nativeElement.click();
@@ -90,6 +175,8 @@ export class ImportPage {
         return;
       }
       this.fileName.set(file.name);
+      this.markPaid.set(true);
+      this.keepBalance.set(true);
       this.parsed.set(p);
       this.target.set(this.guessTarget(p));
       this.buildRows(p);
@@ -100,45 +187,68 @@ export class ImportPage {
     }
   }
 
+  /** a conta ou o cartão do banco é lembrado: "<banco>:<conta no arquivo>" */
+  private targetKey(p: ParsedStatement): string | null {
+    const bank = p.bankCode ?? p.bankName;
+    return bank && p.accountId ? `${bank}:${p.accountId}` : null;
+  }
+
+  private targetExists(t: string): boolean {
+    const [kind, id] = t.split(':');
+    return kind === 'card' ? !!this.store.card(id) : !!this.store.account(id)?.active;
+  }
+
   private guessTarget(p: ParsedStatement): string | null {
+    const key = this.targetKey(p);
+    const saved = key ? this.store.settings().importTargets?.[key] : undefined;
+    if (saved && this.targetExists(saved)) return saved;
     const name = (p.bankName ?? '').toLowerCase();
     const match = (n: string) => !!name && (n.toLowerCase().includes(name) || name.includes(n.toLowerCase()));
+    // se mais de um combina (dois cartões do mesmo banco, por exemplo), pergunta em vez de chutar
     if (p.isCard) {
-      const c = this.store.cards().find((x) => match(x.bank) || match(x.name));
-      if (c) return `card:${c.id}`;
+      const cards = this.store.cards().filter((x) => match(x.bank) || match(x.name));
+      return cards.length === 1 ? `card:${cards[0].id}` : null;
     }
-    const a = this.store.activeAccounts().find((x) => match(x.name));
-    if (a) return `acc:${a.id}`;
-    return null;
+    const accounts = this.store.activeAccounts().filter((x) => match(x.name));
+    return accounts.length === 1 ? `acc:${accounts[0].id}` : null;
+  }
+
+  private rememberTarget(): void {
+    const p = this.parsed();
+    const t = this.target();
+    const key = p ? this.targetKey(p) : null;
+    if (!key || !t) return;
+    const saved = this.store.settings().importTargets ?? {};
+    if (saved[key] !== t) this.store.updateSettings({ importTargets: { ...saved, [key]: t } });
   }
 
   private buildRows(p: ParsedStatement): void {
     // aprende com o histórico: mesma descrição → mesma categoria
     const learned = new Map<string, string>();
     for (const t of [...this.store.transactions()].reverse()) learned.set(`${t.type === 'expense' ? 'e' : 'i'}:${learnKey(t.description)}`, t.categoryId);
-    const valid = new Set(this.store.categories().map((c) => c.id));
-    const byId = new Map(p.lines.map((x) => [x.importId, x] as const));
-    const userName = this.store.settings().userName;
     this.rows.set(
-      p.lines.map((l) => {
-        const duplicate = this.store.hasImportId(l.importId);
-        const reason = transferReason(l, { userName, byId }) ?? (p.isCard && l.amount > 0 ? 'pagamento ou estorno' : null);
-        const fallback = l.amount < 0 ? (valid.has('c_outros_d') ? 'c_outros_d' : null) : (valid.has('c_outros_r') ? 'c_outros_r' : null);
-        const description = tidyDescription(l.description, userName);
-        return {
-          ...l,
-          description,
-          // a categoria sai do nome já limpo: números de CPF, CNPJ, agência e conta não entram na busca
-          categoryId: guessCategory(description, l.amount, valid, learned) ?? fallback,
-          duplicate,
-          reason,
-          selected: !duplicate && !reason,
-        };
+      buildRows(p, {
+        valid: new Set(this.store.categories().map((c) => c.id)),
+        learned,
+        userName: this.store.settings().userName,
+        isImported: (id) => this.store.hasImportId(id),
       }),
     );
   }
 
-  toggle(r: Row): void {
+  private tagsOf(r: PlanRow, i?: RowInfo): Tag[] {
+    const tags: Tag[] = [];
+    if (r.duplicate) tags.push({ text: 'já importado', tone: 'mute' });
+    else if (r.reason) tags.push({ text: r.reason, tone: 'warn' });
+    if (r.installment) tags.push({ text: `parcela ${r.installment.index}/${r.installment.total}`, tone: 'info' });
+    if (i?.ahead) tags.push({ text: i.ahead === 1 ? '+1 parcela futura' : `+${i.ahead} parcelas futuras`, tone: 'info' });
+    if (i?.action === 'link' && i.match) tags.push({ text: `confirma “${short(i.match.description)}”`, tone: 'info' });
+    if (i?.action === 'update') tags.push({ text: 'passa a constar paga', tone: 'ok' });
+    else if (i?.paid) tags.push({ text: 'já paga', tone: 'ok' });
+    return tags;
+  }
+
+  toggle(r: PlanRow): void {
     if (r.duplicate) return;
     this.rows.update((list) => list.map((x) => (x.importId === r.importId ? { ...x, selected: !x.selected } : x)));
   }
@@ -147,7 +257,7 @@ export class ImportPage {
     this.rows.update((list) => list.map((x) => (x.duplicate ? x : { ...x, selected: on ? x.selected || !x.reason : false })));
   }
 
-  async pickCategory(r: Row, ev: Event): Promise<void> {
+  async pickCategory(r: PlanRow, ev: Event): Promise<void> {
     ev.stopPropagation();
     const type = r.amount < 0 ? 'expense' : 'income';
     const id = await openPicker(this.modal, {
@@ -186,8 +296,9 @@ export class ImportPage {
   fmt(v: number): string {
     return this.store.hidden() ? HIDDEN_MASK : money(v, { sign: true });
   }
+  /** valor sem sinal; o espaço não quebra a linha entre o "R$" e o número */
   plain(v: number): string {
-    return this.store.hidden() ? HIDDEN_MASK : money(v);
+    return this.store.hidden() ? HIDDEN_MASK : money(v).replace(/ /g, '\u00a0');
   }
   date(iso: string): string {
     return shortDate(iso).slice(0, 5);
@@ -197,37 +308,42 @@ export class ImportPage {
   }
 
   async import(): Promise<void> {
-    const t = this.target();
-    if (!t) {
+    if (!this.target()) {
       await this.pickTarget();
       if (!this.target()) return;
     }
-    const [kind, id] = this.target()!.split(':');
-    const card = kind === 'card' ? this.store.card(id) : undefined;
-    const accountId = card ? card.accountId : id;
-    const list: Omit<Transaction, 'id' | 'createdAt'>[] = this.selected().map((r) => ({
-      type: r.amount < 0 ? 'expense' : 'income',
-      description: r.description,
-      amount: Math.abs(r.amount),
-      categoryId: r.categoryId ?? (r.amount < 0 ? 'c_outros_d' : 'c_outros_r'),
-      accountId,
-      cardId: card && r.amount < 0 ? card.id : undefined,
-      date: r.date,
-      paid: true,
-      importId: r.importId,
-      notes: `Importado de ${this.fileName()}`,
-    }));
-    const n = this.store.importTransactions(list);
+    const plan = this.plan();
+    const accountId = this.accountId();
+    if (!plan || !accountId) return;
+    const card = this.card();
+    const res = this.store.importStatement({ create: plan.create, patch: plan.patch });
+    // as compras já pagas saem da conta que paga o cartão; mantendo o saldo, o saldo inicial sobe o mesmo valor
+    const out = plan.stats.settledAmount;
+    const acc = this.store.account(accountId);
+    if (this.keepBalance() && out > 0 && acc) this.store.updateAccount(accountId, { initialBalance: round2(acc.initialBalance + out) });
+    this.rememberTarget();
+
+    const done = res.created + res.patched;
+    const { created, linked, ahead } = plan.stats;
+    const parts = [
+      created ? `${created} ${created === 1 ? 'lançamento novo' : 'lançamentos novos'}` : '',
+      linked ? `${linked} ${linked === 1 ? 'confirmado' : 'confirmados'}` : '',
+      ahead ? `${ahead} ${ahead === 1 ? 'parcela futura' : 'parcelas futuras'}` : '',
+    ].filter(Boolean);
+    const where = card ? `${this.targetLabel()} · fatura atual ${this.plain(this.store.cardOpenAmount(card.id))}` : `em ${this.targetLabel()}`;
     await this.ui.toast({
-      title: n ? 'Extrato importado' : 'Nada novo para importar',
-      message: n ? `${n} ${n === 1 ? 'lançamento adicionado' : 'lançamentos adicionados'} em ${this.targetLabel()}` : 'Todos os lançamentos já estavam no app.',
-      tone: n ? 'success' : 'info',
+      title: done ? (card ? 'Fatura importada' : 'Extrato importado') : 'Nada novo para importar',
+      message: done ? `${parts.join(', ') || 'Compras marcadas como pagas'} · ${where}` : 'Todos os lançamentos já estavam no app.',
+      tone: done ? 'success' : 'info',
     });
-    if (n) {
-      const dates = list.map((x) => x.date.slice(0, 10)).sort();
-      this.store.filters.set({ ...defaultFilters(), period: 'custom', from: dates[0], to: dates.at(-1) });
-      void this.nav.navigateRoot('/tabs/transacoes');
+    if (!done) return;
+    if (card) {
+      void this.nav.navigateRoot('/tabs/cartoes');
+      return;
     }
+    const dates = this.selected().map((x) => x.date.slice(0, 10)).sort();
+    this.store.filters.set({ ...defaultFilters(), period: 'custom', from: dates[0], to: dates.at(-1) });
+    void this.nav.navigateRoot('/tabs/transacoes');
   }
 
   reset(): void {

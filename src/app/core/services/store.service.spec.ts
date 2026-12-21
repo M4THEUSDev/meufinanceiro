@@ -129,6 +129,30 @@ describe('StoreService · dívidas e importação', () => {
     expect(store.importTransactions([line])).toBe(1);
     expect(store.importTransactions([line])).toBe(0);
   });
+
+  it('importar fatura: cria, atualiza o que já existia e não repete o lote', () => {
+    const antes = new Date(Date.now() - 30 * 86400000).toISOString(); // dentro da fatura aberta, qualquer que seja o dia de hoje
+    const line = { type: 'expense' as const, description: 'Loja X', amount: 80, categoryId: 'c_compras', accountId: 'a_itau', cardId: 'k_platinum', date: antes, paid: true, importId: 'ofx:t:1' };
+    const mine = store.addTransaction({ type: 'expense', description: 'Meu lançamento', amount: 25, categoryId: 'c_lazer', accountId: 'a_itau', cardId: 'k_platinum', date: antes, paid: false });
+    const open = store.cardOpenAmount('k_platinum');
+    const bal = store.balanceOf('a_itau');
+    const res = store.importStatement({
+      create: [{ ...line, invoicePaid: true }, { ...line, invoicePaid: true }], // o mesmo importId duas vezes no lote
+      patch: [
+        { id: mine.id, set: { importId: 'ofx:t:2', paid: true, invoicePaid: true } },
+        { id: 'nao_existe', set: { paid: true } },
+      ],
+    });
+    expect(res).toEqual({ created: 1, patched: 1 });
+    expect(store.hasImportId('ofx:t:1')).toBeTrue();
+    expect(store.transaction(mine.id)).toEqual(jasmine.objectContaining({ id: mine.id, importId: 'ofx:t:2', paid: true, invoicePaid: true, description: 'Meu lançamento' }));
+    // as duas compras saíram da fatura aberta e entraram no saldo da conta que paga o cartão
+    expect(store.cardOpenAmount('k_platinum')).toBeCloseTo(open - 25, 2);
+    expect(store.balanceOf('a_itau')).toBeCloseTo(bal - 25 - 80, 2);
+    // repetir não cria nada de novo e o lançamento já atualizado segue igual
+    expect(store.importStatement({ create: [line], patch: [{ id: mine.id, set: { invoicePaid: true } }] })).toEqual({ created: 0, patched: 1 });
+    expect(store.transactions().filter((t) => t.importId === 'ofx:t:1').length).toBe(1);
+  });
 });
 
 describe('StoreService · recorrências, fechamento do cartão e acordos', () => {

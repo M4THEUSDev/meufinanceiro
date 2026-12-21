@@ -1,4 +1,4 @@
-import { guessCategory, isLikelyTransfer, isOwnName, parseAmount, parseDate, parsePix, parseStatement, tidyDescription, transferReason } from './statement';
+import { guessCategory, isLikelyTransfer, isOwnName, parseAmount, parseDate, parseInstallment, parsePix, parseStatement, tidyDescription, transferReason } from './statement';
 
 const OFX = `OFXHEADER:100
 DATA:OFXSGML
@@ -169,5 +169,47 @@ describe('Pix e transferências (extrato Nubank)', () => {
   it('o histórico de categorias continua valendo para o Pix com o nome limpo', () => {
     const learned = new Map([['e:loja exemplo', 'c_alimentacao']]);
     expect(guessCategory(title('n1'), -150, valid, learned)).toBe('c_alimentacao');
+  });
+});
+
+describe('fatura do cartão: descrições, parcelas e categorias', () => {
+  it('parseInstallment lê "Parcela x/y" e devolve o nome sem a parcela', () => {
+    expect(parseInstallment('Loja Exemplo - Parcela 3/5')).toEqual({ name: 'Loja Exemplo', index: 3, total: 5 });
+    expect(parseInstallment('Loja Exemplo Parcela 2 de 10')).toEqual({ name: 'Loja Exemplo', index: 2, total: 10 });
+    expect(parseInstallment('Ec *Loja - Parc. 1/12')).toEqual({ name: 'Ec *Loja', index: 1, total: 12 });
+  });
+
+  it('parseInstallment ignora o que não é parcela: data no fim do nome, parcela impossível, à vista, sem nome', () => {
+    expect(parseInstallment('Loja 10/12')).toBeNull();
+    expect(parseInstallment('Loja - Parcela 6/5')).toBeNull();
+    expect(parseInstallment('Loja - Parcela 0/5')).toBeNull();
+    expect(parseInstallment('Loja - Parcela 1/1')).toBeNull();
+    expect(parseInstallment('Parcela 1/2')).toBeNull();
+    expect(parseInstallment('Loja Exemplo')).toBeNull();
+  });
+
+  it('Pix no crédito da fatura vira "Pix no crédito para ..." com nome próprio', () => {
+    expect(tidyDescription('Pix no Crédito - FULANO DE TAL')).toBe('Pix no crédito para Fulano de Tal');
+    expect(tidyDescription('Pix no Crédito - Loja Exemplo')).toBe('Pix no crédito para Loja Exemplo');
+  });
+
+  it('marketplace vem antes do supermercado; multa, encargos e limite convertido em saldo são dívida', () => {
+    const valid = new Set(['c_alimentacao', 'c_compras', 'c_dividas']);
+    expect(guessCategory('Mercado*Mercadolivre', -99, valid, new Map())).toBe('c_compras');
+    expect(guessCategory('Mercado Livre', -99, valid, new Map())).toBe('c_compras');
+    expect(guessCategory('Supermercado Exemplo', -30, valid, new Map())).toBe('c_alimentacao');
+    expect(guessCategory('Multa por fatura atrasada', -27.5, valid, new Map())).toBe('c_dividas');
+    expect(guessCategory('IOF por fatura atrasada', -5, valid, new Map())).toBe('c_dividas');
+    expect(guessCategory('Limite convertido em saldo na sua conta do Nubank', -120, valid, new Map())).toBe('c_dividas');
+  });
+
+  it('lojas comuns da fatura: lanche, adega, academia por app, jogos e roupa', () => {
+    const valid = new Set(['c_alimentacao', 'c_saude', 'c_lazer', 'c_compras']);
+    const cat = (d: string) => guessCategory(d, -20, valid, new Map());
+    expect(cat('Subway Shopping Exemplo')).toBe('c_alimentacao');
+    expect(cat('Adega do Bairro')).toBe('c_alimentacao');
+    expect(cat('Wellhub Fulano de Tal')).toBe('c_saude');
+    expect(cat('Loja Gamers Club Exemplo')).toBe('c_lazer');
+    expect(cat('Lacoste Outlet Exemplo')).toBe('c_compras');
   });
 });

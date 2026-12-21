@@ -845,13 +845,34 @@ export class StoreService {
 
   /** importa lançamentos de extrato, ignorando os que já existem (importId) */
   importTransactions(list: Omit<Transaction, 'id' | 'createdAt'>[]): number {
-    const existing = new Set(this._data().transactions.map((t) => t.importId).filter(Boolean));
+    return this.importStatement({ create: list, patch: [] }).created;
+  }
+
+  /**
+   * Aplica uma importação de uma vez só: cria os lançamentos novos (sem repetir importId, nem dentro do próprio
+   * lote) e atualiza lançamentos que já existem (o extrato confirmou que foram pagos, por exemplo).
+   */
+  importStatement(plan: { create: Omit<Transaction, 'id' | 'createdAt'>[]; patch: { id: string; set: Partial<Transaction> }[] }): { created: number; patched: number } {
+    const seen = new Set(this._data().transactions.map((t) => t.importId).filter(Boolean));
     const now = new Date().toISOString();
-    const fresh = list
-      .filter((t) => !t.importId || !existing.has(t.importId))
-      .map((t) => ({ ...t, amount: round2(t.amount), id: uid('t'), createdAt: now }) as Transaction);
-    if (fresh.length) this.patch((d) => ({ ...d, transactions: [...fresh, ...d.transactions] }));
-    return fresh.length;
+    const fresh: Transaction[] = [];
+    for (const t of plan.create) {
+      if (t.importId) {
+        if (seen.has(t.importId)) continue;
+        seen.add(t.importId);
+      }
+      fresh.push({ ...t, amount: round2(t.amount), id: uid('t'), createdAt: now } as Transaction);
+    }
+    const sets = new Map(plan.patch.map((p) => [p.id, p.set]));
+    const known = new Set(this._data().transactions.map((t) => t.id));
+    const patched = plan.patch.filter((p) => known.has(p.id)).length;
+    if (fresh.length || patched) {
+      this.patch((d) => ({
+        ...d,
+        transactions: [...fresh, ...d.transactions.map((t) => (sets.has(t.id) ? { ...t, ...sets.get(t.id), id: t.id } : t))],
+      }));
+    }
+    return { created: fresh.length, patched };
   }
 
   hasImportId(id: string): boolean {

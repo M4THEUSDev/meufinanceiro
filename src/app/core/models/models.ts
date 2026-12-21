@@ -143,6 +143,8 @@ export interface Settings {
   quickToken?: string;
   /** onde lançar o que vem do atalho: "card:<id>" ou "account:<id>" */
   quickTarget?: string;
+  /** importar extrato: onde lançar cada conta/cartão do banco ("<banco>:<id no arquivo>" → "card:<id>" ou "acc:<id>") */
+  importTargets?: Record<string, string>;
 }
 
 export type DebtKind = 'emprestimo' | 'financiamento' | 'acordo' | 'consignado' | 'cheque_especial' | 'outro';

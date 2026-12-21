@@ -20,4 +20,16 @@ p { margin: 0; }
 .check.on { background: var(--ion-color-primary); border-color: var(--ion-color-primary); color: #fff; }
 .ci { flex: 0 0 auto; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; b { font-weight: 500; } }
-.howto .label { white-space: normal; }
+.howto .label, .wrap .label { white-space: normal; }
+.wrap .mf-row { align-items: flex-start; ion-toggle { margin-top: 2px; } .lead { margin-top: 1px; } }
+.recon { display: flex; flex-direction: column; gap: 8px; border: 1px solid color-mix(in srgb, var(--ion-color-warning) 40%, transparent);
+  &.ok { border-color: color-mix(in srgb, var(--ion-color-success) 45%, transparent); }
+  .head { display: flex; align-items: center; gap: 8px; ion-icon { font-size: 20px; color: var(--ion-color-warning); flex: 0 0 auto; } }
+  &.ok .head ion-icon { color: var(--ion-color-success); }
+  .kv { margin-top: 0; > div { min-width: 0; } } }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 1; font-weight: 600; letter-spacing: 0; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  color: var(--mf-text-secondary); background: var(--ion-color-step-100);
+  &.ok { color: var(--ion-color-success); background: color-mix(in srgb, var(--ion-color-success) 14%, transparent); }
+  &.info { color: var(--ion-color-primary-shade); background: color-mix(in srgb, var(--ion-color-primary) 14%, transparent); }
+  &.warn { color: var(--ion-color-warning-shade, var(--ion-color-warning)); background: color-mix(in srgb, var(--ion-color-warning) 16%, transparent); } }

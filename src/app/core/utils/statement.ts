@@ -15,6 +15,13 @@ export interface StatementLine {
   amount: number;
 }
 
+/** saldo que o banco informa no arquivo (OFX): na conta, o saldo; no cartão, negativo = fatura a pagar */
+export interface StatementBalance {
+  amount: number;
+  /** data de referência do saldo (ISO), quando o banco informa */
+  date: string | null;
+}
+
 export interface ParsedStatement {
   format: StatementFormat;
   /** banco detectado (código COMPE) */
@@ -22,6 +29,13 @@ export interface ParsedStatement {
   bankName?: string;
   /** extrato de cartão de crédito */
   isCard: boolean;
+  /** identificação da conta ou do cartão no arquivo (ACCTID do OFX) */
+  accountId?: string;
+  /** saldo informado pelo banco (OFX) */
+  balance?: StatementBalance;
+  /** período do arquivo (OFX); na fatura do cartão, o fim é o fechamento */
+  periodStart?: string;
+  periodEnd?: string;
   lines: StatementLine[];
 }
 
@@ -148,6 +162,9 @@ const fit = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max - 1).tr
  */
 export function tidyDescription(s: string, userName?: string): string {
   if (PIX_CREDITO_RE.test(norm(s))) return 'Valor adicionado por cartão';
+  // fatura do cartão: "Pix no Crédito - FULANO" é um Pix pago com o limite do cartão
+  const pixCartao = s.match(/^pix no cr[eé]dito\s*[-–]\s*(.+)$/i);
+  if (pixCartao) return fit(`Pix no crédito para ${titleCase(clean(pixCartao[1]))}`);
   const pix = parsePix(s);
   if (pix) {
     const pj = pix.doc === 'cnpj' && isOwnName(pix.name, userName) ? ' (PJ)' : ''; // vindo ou indo para o seu CNPJ
@@ -184,7 +201,33 @@ export function parseOfx(text: string): ParsedStatement {
     const fitid = tag(b, 'FITID');
     lines.push({ importId: `ofx:${bankCode ?? org}:${account}:${fitid || hash(date + amount + description)}`, date, description, amount });
   }
-  return { format: 'ofx', bankCode, bankName: bankCode ? BANKS[bankCode] : org || undefined, isCard, lines };
+  // saldo do banco: na conta, o saldo do dia; no cartão, o que falta pagar da fatura (negativo)
+  const ledger = text.match(/<LEDGERBAL>([\s\S]*?)(?=<\/LEDGERBAL>|<AVAILBAL>|<\/CCSTMTRS>|<\/STMTRS>|$)/i)?.[1] ?? '';
+  const balanceRaw = tag(ledger, 'BALAMT');
+  const balanceAmount = balanceRaw ? parseAmount(balanceRaw) : NaN;
+  return {
+    format: 'ofx',
+    bankCode,
+    bankName: bankCode ? BANKS[bankCode] : org || undefined,
+    isCard,
+    accountId: account || undefined,
+    balance: Number.isFinite(balanceAmount) ? { amount: balanceAmount, date: parseDate(tag(ledger, 'DTASOF')) } : undefined,
+    periodStart: parseDate(tag(text, 'DTSTART')) ?? undefined,
+    periodEnd: parseDate(tag(text, 'DTEND')) ?? undefined,
+    // o banco pode repetir o FITID em linhas diferentes (multa e IOF de uma fatura, por exemplo)
+    lines: dedupeIds(lines),
+  };
+}
+
+/** "Loja - Parcela 3/5", "Loja Parcela 3 de 5" ou "Loja Parc. 3/5" → nome sem a parcela e o número dela */
+export function parseInstallment(description: string): { name: string; index: number; total: number } | null {
+  const m = description.match(/\s*(?:[-–]\s*)?\bparc(?:ela|\.)?\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\s*$/i);
+  if (!m) return null;
+  const index = Number(m[1]);
+  const total = Number(m[2]);
+  const name = clean(description.slice(0, m.index));
+  if (!name || total < 2 || index < 1 || index > total) return null;
+  return { name, index, total };
 }
 
 /** divide CSV respeitando aspas; detecta separador (vírgula, ponto e vírgula ou tab) */
@@ -220,7 +263,7 @@ export function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export function parseCsv(text: string): ParsedStatement {
   const rows = parseCsvRows(text);
@@ -283,14 +326,16 @@ export function parseStatement(text: string, fileName = ''): ParsedStatement {
 
 export const RULES: [RegExp, string][] = [
   [/uber|\b99 ?(pop|app|taxi|tecnologia)\b|cabify|posto|shell|ipiranga|petrobras|combust|estaciona|sem parar|veloe|conectcar|metro|bilhete|onibus|passagem urbana/, 'c_transporte'],
-  [/ifood|rappi|restaurante|lanchonete|padaria|mercado|supermerc|carrefour|assai|atacad|pao de acucar|extra |hortifruti|acougue|burger|mc ?donald|bk |starbucks|cafe|pizza|sushi|zé delivery|ze delivery|daki|feira|shawarma|esfiha|kebab|lanche|hamburg|acai|almoco|jantar|marmita|salgado|pastel|churrasc|espetinho|sorvete|doceria|cafeteria|delivery/, 'c_alimentacao'],
+  // marketplace antes do supermercado: "Mercado*Mercadolivre" tem "mercado" no nome
+  [/mercado ?livre|mercadolivre/, 'c_compras'],
+  [/ifood|rappi|restaurante|lanchonete|padaria|mercado|supermerc|carrefour|assai|atacad|pao de acucar|extra |hortifruti|acougue|burger|mc ?donald|bk |starbucks|cafe|pizza|sushi|zé delivery|ze delivery|daki|feira|shawarma|esfiha|kebab|lanche|hamburg|acai|almoco|jantar|marmita|salgado|pastel|churrasc|espetinho|sorvete|doceria|cafeteria|delivery|subway|kopenhagen|cacau show|adega|tabacaria|conveniencia/, 'c_alimentacao'],
   [/netflix|spotify|amazon prime|prime video|disney|hbo|max\.com|globoplay|youtube|apple\.com|icloud|google (one|storage)|deezer|paramount|crunchyroll|chatgpt|openai/, 'c_assinaturas'],
-  [/drogasil|droga raia|raia|drogaria|farmacia|pague menos|hospital|clinica|laborat|unimed|amil|sulamerica|hapvida|odonto|dentista|smart ?fit|academia|bluefit/, 'c_saude'],
+  [/drogasil|droga raia|raia|drogaria|farmacia|pague menos|hospital|clinica|laborat|unimed|amil|sulamerica|hapvida|odonto|dentista|smart ?fit|academia|bluefit|wellhub|gympass|totalpass/, 'c_saude'],
   [/escola|faculdade|universidade|curso|udemy|alura|coursera|livraria|educa/, 'c_educacao'],
   [/aluguel|condominio|iptu|enel|light|cemig|copel|sabesp|cedae|comgas|energia|agua e esgoto|internet|vivo|claro|tim |oi fibra|net servicos/, 'c_moradia'],
-  [/cinema|kinoplex|cinemark|ingresso|show|teatro|steam|playstation|xbox|nintendo|bar |balada|viagem|hotel|airbnb|booking|decolar|latam|gol linhas|azul linhas/, 'c_lazer'],
-  [/amazon|mercado ?livre|mercadolivre|shopee|aliexpress|shein|magalu|magazine|americanas|casas bahia|renner|riachuelo|c&a|zara|leroy|kalunga|centauro|netshoes/, 'c_compras'],
-  [/emprestimo|financiamento|parcela credito|consignado|juros|iof|tarifa|anuidade|direitos creditorios|fidc/, 'c_dividas'],
+  [/cinema|kinoplex|cinemark|ingresso|show|teatro|steam|playstation|xbox|nintendo|bar |balada|viagem|hotel|airbnb|booking|decolar|latam|gol linhas|azul linhas|gamers club|epic games|riot games|blizzard|nuuvem/, 'c_lazer'],
+  [/amazon|mercado ?livre|mercadolivre|shopee|aliexpress|shein|magalu|magazine|americanas|casas bahia|renner|riachuelo|c&a|zara|leroy|kalunga|centauro|netshoes|lacoste|nike|adidas|hering|arezzo|dafiti|zattini|kabum|terabyteshop|pichau/, 'c_compras'],
+  [/emprestimo|financiamento|parcela credito|consignado|juros|iof|multa|encargos|tarifa|anuidade|limite convertido|direitos creditorios|fidc/, 'c_dividas'],
   [/petz|cobasi|veterin|pet ?shop/, 'c_pets'],
 ];
 
@@ -309,8 +354,11 @@ export const TRANSFER_RE = new RegExp(`${FATURA_RE.source}|${APLICACAO_RE.source
 const FIDC_RE = /direitos creditorios|fidc/;
 /** Pix no crédito (Nubank): a conta recebe o valor do cartão e logo envia o mesmo valor; o gasto fica na fatura do cartão */
 const PIX_CREDITO_RE = /valor adicionado (na conta por cartao de credito|para pix no credito)/;
+/** fatura do cartão: dívida do mês anterior que o banco repete na fatura nova (já está na fatura anterior) */
+export const CARRYOVER_REASON = 'saldo da fatura anterior';
+const CARRYOVER_RE = /valor pendente do mes anterior|saldo (restante )?(da )?fatura anterior/;
 
-export function guessCategory(description: string, amount: number, valid: Set<string>, learned: Map<string, string>): string | null {
+export function guessCategory(description: string, amount: number, valid: ReadonlySet<string>, learned: ReadonlyMap<string, string>): string | null {
   const d = norm(description);
   const key = learnKey(description);
   const fromHistory = learned.get(`${amount < 0 ? 'e' : 'i'}:${key}`);
@@ -349,7 +397,8 @@ export function isOwnName(name: string, userName?: string): boolean {
  * Por que a linha provavelmente não é gasto nem ganho (vem desmarcada na importação); null = lançamento normal.
  * - Pix no crédito: a linha "valor adicionado" e o Pix de volta (mesmo código com sufixo :reversal) se anulam na conta;
  * - Pix entre suas contas (CPF ou sem documento; Pix vindo do seu CNPJ conta como receita);
- * - pagamento de fatura, aplicações e resgates.
+ * - pagamento de fatura, aplicações e resgates;
+ * - "valor pendente do mês anterior" na fatura do cartão (já está na fatura anterior).
  */
 export function transferReason(
   l: StatementLine,
@@ -363,6 +412,7 @@ export function transferReason(
   }
   const pix = parsePix(l.description);
   if (pix && pix.doc !== 'cnpj' && isOwnName(pix.name, opts.userName)) return 'entre suas contas';
+  if (CARRYOVER_RE.test(d)) return CARRYOVER_REASON;
   if (FATURA_RE.test(d)) return 'pagamento de fatura';
   if (isLikelyTransfer(l.description)) return 'aplicação ou resgate';
   return null;
